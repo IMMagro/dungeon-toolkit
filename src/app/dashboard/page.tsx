@@ -57,6 +57,14 @@ const pointerSensorOptions = { activationConstraint: { distance: 5 } };
 const touchSensorOptions = { activationConstraint: { delay: 250, tolerance: 5 } };
 const keyboardSensorOptions = { coordinateGetter: sortableKeyboardCoordinates };
 
+const getInitialSpells = () => {
+  const initial: Record<number, {id: string, name: string, prepared: boolean}[]> = {};
+  for (let i = 0; i <= 9; i++) {
+    initial[i] = Array.from({length: i === 0 ? 3 : 4}).map((_, j) => ({ id: `s-${i}-${j}`, name: "", prepared: false }));
+  }
+  return initial;
+};
+
 export default function Dashboard() {
   const router = useRouter();
   const [isEditMode, setIsEditMode] = useState(false);
@@ -326,13 +334,7 @@ export default function Dashboard() {
   const updateAttack = (id: string, field: string, value: string) => setAttacks(attacks.map(a => a.id === id ? { ...a, [field]: value } : a));
 
   // Array Dinamico: Incantesimi
-  const [spells, setSpells] = useState(() => {
-    const initial: Record<number, {id: string, name: string, prepared: boolean}[]> = {};
-    for (let i = 0; i <= 9; i++) {
-      initial[i] = Array.from({length: i === 0 ? 3 : 4}).map((_, j) => ({ id: `s-${i}-${j}`, name: "", prepared: false }));
-    }
-    return initial;
-  });
+  const [spells, setSpells] = useState<Record<number, {id: string, name: string, prepared: boolean}[]>>(getInitialSpells);
   const addSpell = (level: number) => setSpells(prev => ({ ...prev, [level]: [...prev[level], { id: Date.now().toString(), name: "", prepared: false }] }));
   const removeSpell = (level: number, id: string) => setSpells(prev => ({ ...prev, [level]: prev[level].filter(s => s.id !== id) }));
   const updateSpell = (level: number, id: string, field: string, value: any) => setSpells(prev => ({ ...prev, [level]: prev[level].map(s => s.id === id ? { ...s, [field]: value } : s) }));
@@ -628,6 +630,9 @@ export default function Dashboard() {
   const [activeProfileId, setActiveProfileId] = useState<string>("profile1");
 
   useEffect(() => {
+    // Sospende temporaneamente il salvataggio per evitare sovrascritture durante il caricamento o inizializzazione
+    hasLoadedRef.current = false;
+
     // Load profiles index
     const savedProfiles = localStorage.getItem("dnd_profiles_list");
     let loadedProfiles = [];
@@ -653,7 +658,7 @@ export default function Dashboard() {
        setProfiles(loadedProfiles);
        localStorage.setItem("dnd_profiles_list", JSON.stringify(loadedProfiles));
        localStorage.removeItem("dnd_character_full");
-    }
+     }
 
     if (!activeId && loadedProfiles.length > 0) activeId = loadedProfiles[0].id;
     if (!activeId) {
@@ -692,7 +697,63 @@ export default function Dashboard() {
       const oldSaved = localStorage.getItem("dnd_character");
       if (oldSaved) {
         const parsed = JSON.parse(oldSaved);
-        setCharData(prev => ({ ...prev, nome: parsed.nome || "", razza: parsed.razza || "", classe: parsed.classe ? `${parsed.classe} 1` : "Guerriero 1" }));
+        const newCharData = {
+          nome: parsed.nome || "",
+          razza: parsed.razza || "",
+          classe: parsed.classe ? `${parsed.classe} 1` : "Guerriero 1",
+          nomeGiocatore: "",
+          avatar: "",
+          background: "",
+          allineamento: ""
+        };
+        setCharData(newCharData);
+        setHp({ max: "10", current: "10", temp: "" });
+        setStats({ FOR: { score: "10", mod: "+0" }, DES: { score: "10", mod: "+0" }, COS: { score: "10", mod: "+0" }, INT: { score: "10", mod: "+0" }, SAG: { score: "10", mod: "+0" }, CAR: { score: "10", mod: "+0" } });
+        setAttacks([{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "spada.png" }]);
+        setSpells(getInitialSpells());
+        setFeatures([{ id: "f1", name: "", max: 1, used: 0, recovery: "short" as const, desc: "" }]);
+        setJournal({ backstory: "", allies: "", notes: "", treasure: "" });
+        setInventory({ coins: { MR: "", MA: "", ME: "", MO: "", MP: "" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
+        setPassivePerception("10");
+        setXp(0);
+        setParty([]);
+        setCombatTracker({ active: false, round: 1, currentTurn: 0, entities: [] });
+        setCombatHistory([]);
+        setDeathSaves({ successes: 0, failures: 0 });
+        setGameDays(1);
+        
+        // Inizializza e salva immediatamente il profilo per prevenire che si carichi come vuoto o venga perso
+        const initialData = {
+          charData: newCharData,
+          hp: { max: "10", current: "10", temp: "" },
+          stats: { FOR: { score: "10", mod: "+0" }, DES: { score: "10", mod: "+0" }, COS: { score: "10", mod: "+0" }, INT: { score: "10", mod: "+0" }, SAG: { score: "10", mod: "+0" }, CAR: { score: "10", mod: "+0" } },
+          attacks: [{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "spada.png" }],
+          spells: getInitialSpells(),
+          features: [{ id: "f1", name: "", max: 1, used: 0, recovery: "short" as const, desc: "" }],
+          journal: { backstory: "", allies: "", notes: "", treasure: "" },
+          inventory: { coins: { MR: "", MA: "", ME: "", MO: "", MP: "" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} },
+          passivePerception: "10",
+          xp: 0,
+          party: [],
+          combatTracker: { active: false, round: 1, currentTurn: 0, entities: [] },
+          combatHistory: [],
+          deathSaves: { successes: 0, failures: 0 },
+          gameDays: 1
+        };
+        
+        localStorage.setItem(`dnd_character_${activeId}`, JSON.stringify(initialData));
+        
+        // Aggiorna immediatamente la lista dei profili per mostrare il nome reale ed evitare di mostrare "Nuovo Eroe"
+        const savedProfs = localStorage.getItem("dnd_profiles_list");
+        if (savedProfs) {
+          const profs = JSON.parse(savedProfs);
+          const idx = profs.findIndex((p: any) => p.id === activeId);
+          if (idx >= 0) {
+            profs[idx] = { ...profs[idx], name: newCharData.nome || "Senza Nome", classLevel: newCharData.classe || "" };
+            localStorage.setItem("dnd_profiles_list", JSON.stringify(profs));
+            setProfiles(profs);
+          }
+        }
       }
     }
     const tutorialSeen = localStorage.getItem("dnd_tutorial_seen");
@@ -700,7 +761,7 @@ export default function Dashboard() {
       setShowTutorial(true);
     }
     // Set timeout to avoid immediate save from initial renders
-    setTimeout(() => { hasLoadedRef.current = true; }, 500);
+    setTimeout(() => { hasLoadedRef.current = true; }, 1500);
   }, []);
 
   useEffect(() => {
@@ -738,7 +799,7 @@ export default function Dashboard() {
         setHp(parsed.hp || { max: "10", current: "10", temp: "" });
         setStats(parsed.stats || { FOR: { score: "10", mod: "+0" }, DES: { score: "10", mod: "+0" }, COS: { score: "10", mod: "+0" }, INT: { score: "10", mod: "+0" }, SAG: { score: "10", mod: "+0" }, CAR: { score: "10", mod: "+0" } });
         setAttacks(parsed.attacks || [{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "/sword.png" }]);
-        setSpells(parsed.spells || []);
+        setSpells(parsed.spells || getInitialSpells());
         setFeatures(parsed.features || [{ id: "f1", name: "", max: 1, used: 0, recovery: "short", desc: "" }]);
         setJournal(parsed.journal || { backstory: "", allies: "", notes: "", treasure: "" });
         setInventory(parsed.inventory || { coins: { MR: "0", MA: "0", ME: "0", MO: "0", MP: "0" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
@@ -758,7 +819,7 @@ export default function Dashboard() {
       setHp({ max: "10", current: "10", temp: "" });
       setStats({ FOR: { score: "10", mod: "+0" }, DES: { score: "10", mod: "+0" }, COS: { score: "10", mod: "+0" }, INT: { score: "10", mod: "+0" }, SAG: { score: "10", mod: "+0" }, CAR: { score: "10", mod: "+0" } });
       setAttacks([{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "/sword.png" }]);
-      setSpells([]);
+      setSpells(getInitialSpells());
       setFeatures([{ id: "f1", name: "", max: 1, used: 0, recovery: "short", desc: "" }]);
       setJournal({ backstory: "", allies: "", notes: "", treasure: "" });
       setInventory({ coins: { MR: "0", MA: "0", ME: "0", MO: "0", MP: "0" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
@@ -778,6 +839,8 @@ export default function Dashboard() {
   };
 
   const createNewProfile = () => {
+    // Sospende immediatamente il salvataggio automatico per evitare race condition durante il cambio rotta
+    hasLoadedRef.current = false;
     const newId = "profile_" + Date.now();
     const newProf = { id: newId, name: "Nuovo Eroe", avatar: "", classLevel: "" };
     const newProfiles = [...profiles, newProf];
