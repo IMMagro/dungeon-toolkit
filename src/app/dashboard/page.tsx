@@ -623,15 +623,13 @@ export default function Dashboard() {
     setListeningField(fieldId);
   };
 
-  const hasLoadedRef = useRef(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [profiles, setProfiles] = useState<{id: string, name: string, avatar: string, classLevel: string}[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>("profile1");
 
   useEffect(() => {
-    // Sospende temporaneamente il salvataggio per evitare sovrascritture durante il caricamento o inizializzazione
-    hasLoadedRef.current = false;
 
     // Load profiles index
     const savedProfiles = localStorage.getItem("dnd_profiles_list");
@@ -761,11 +759,11 @@ export default function Dashboard() {
       setShowTutorial(true);
     }
     // Set timeout to avoid immediate save from initial renders
-    setTimeout(() => { hasLoadedRef.current = true; }, 1500);
+    setTimeout(() => { setHasLoaded(true); }, 200);
   }, []);
 
   useEffect(() => {
-    if (!hasLoadedRef.current) return;
+    if (!hasLoaded) return;
     const timer = setTimeout(() => {
       const dataToSave = { charData, hp, stats, attacks, spells, features, journal, inventory, passivePerception, xp, party, combatTracker, combatHistory, deathSaves, gameDays };
       if (activeProfileId) {
@@ -783,11 +781,11 @@ export default function Dashboard() {
       }
     }, 1000);
     return () => clearTimeout(timer);
-  }, [charData, hp, stats, attacks, spells, features, journal, inventory, passivePerception, xp, party, combatTracker, combatHistory, deathSaves, gameDays, activeProfileId]);
+  }, [charData, hp, stats, attacks, spells, features, journal, inventory, passivePerception, xp, party, combatTracker, combatHistory, deathSaves, gameDays, activeProfileId, hasLoaded]);
 
   const loadProfileData = (id: string) => {
     // Sospende temporaneamente il salvataggio automatico durante il caricamento di stato
-    hasLoadedRef.current = false;
+    setHasLoaded(false);
 
     setActiveProfileId(id);
     localStorage.setItem("dnd_active_profile", id);
@@ -834,13 +832,13 @@ export default function Dashboard() {
 
     // Riattiva il salvataggio automatico solo dopo che gli stati si sono assestati
     setTimeout(() => {
-      hasLoadedRef.current = true;
-    }, 800);
+      setHasLoaded(true);
+    }, 200);
   };
 
   const createNewProfile = () => {
     // Sospende immediatamente il salvataggio automatico per evitare race condition durante il cambio rotta
-    hasLoadedRef.current = false;
+    setHasLoaded(false);
     const newId = "profile_" + Date.now();
     const newProf = { id: newId, name: "Nuovo Eroe", avatar: "", classLevel: "" };
     const newProfiles = [...profiles, newProf];
