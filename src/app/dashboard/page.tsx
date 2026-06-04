@@ -8,6 +8,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, 
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import DiceRoller from "../../components/DiceRoller";
+import { t, Language } from "../../utils/translations";
 
 function SortableWidget({ id, children, isEditMode, onHide }: { id: string, children: React.ReactNode, isEditMode: boolean, onHide?: (id: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -67,8 +68,17 @@ const getInitialSpells = () => {
 
 export default function Dashboard() {
   const router = useRouter();
+  const [lang, setLang] = useState<Language>("en");
+  const [compendiumLang, setCompendiumLang] = useState<Language>("en");
+
+  const changeLanguage = (newLang: Language) => {
+    setLang(newLang);
+    localStorage.setItem("dnd_language", newLang);
+  };
+
   const [isEditMode, setIsEditMode] = useState(false);
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
+  const [isStatsCollapsed, setIsStatsCollapsed] = useState(false);
   const [isCombatMode, setIsCombatMode] = useState(false);
   const [isCombatMinimized, setIsCombatMinimized] = useState(false);
   const [damageHistory, setDamageHistory] = useState<{round: number, amount: number}[]>([]);
@@ -143,13 +153,14 @@ export default function Dashboard() {
   const [selectedCompendiumSpell, setSelectedCompendiumSpell] = useState<any | null>(null);
 
   useEffect(() => {
-    if (activeTab === "spells" && spellCompendium.length === 0) {
-      fetch('/spells_it.json')
+    if (activeTab === "spells") {
+      const spellsFile = compendiumLang === "it" ? '/spells_it.json' : '/spells_en.json';
+      fetch(spellsFile)
         .then(r => r.json())
         .then(data => setSpellCompendium(data))
         .catch(err => console.error("Errore caricamento incantesimi:", err));
     }
-  }, [activeTab, spellCompendium.length]);
+  }, [activeTab, compendiumLang]);
 
   const addCompendiumSpellToKnown = (compendiumSpell: any, prepare: boolean) => {
     const levelStr = compendiumSpell.level === "0" ? "0" : compendiumSpell.level;
@@ -313,11 +324,11 @@ export default function Dashboard() {
       return next;
     });
     setFeatures(prev => prev.map(f => f.recovery === "short" ? { ...f, used: 0 } : f));
-    alert("⛺ Riposo Breve completato! Gli slot e i privilegi a ricarica rapida sono stati ripristinati. (In futuro aggiungeremo i Dadi Vita automatici)");
+    alert(t("short_rest_alert", lang));
   };
 
   const handleLongRest = () => {
-    if (window.confirm("🏕️ Riposo Lungo: Sei sicuro? Ripristinerà tutti i Punti Ferita e tutti gli Slot/Privilegi. Inoltre il Giorno di Gioco avanzerà.")) {
+    if (window.confirm(t("long_rest_confirm", lang))) {
       setGameDays(prev => prev + 1);
       setSpellSlots(prev => {
         const next = { ...prev };
@@ -355,10 +366,10 @@ export default function Dashboard() {
         [level]: { ...prev[level], used: prev[level].used + 1 }
       }));
       alertDiv.classList.add("bg-dnd-blue", "animate-bounce");
-      alertDiv.innerText = `Lanciato: ${spellName} (-1 Slot Lvl ${level})`;
+      alertDiv.innerText = t("cast_alert", lang).replace("{spellName}", spellName).replace("{level}", String(level));
     } else {
       alertDiv.classList.add("bg-red-600", "animate-pulse");
-      alertDiv.innerText = `Slot Esauriti per il Livello ${level}!`;
+      alertDiv.innerText = t("slots_depleted_alert", lang).replace("{level}", String(level));
       // Vibration effect if supported
       if (navigator.vibrate) navigator.vibrate(200);
     }
@@ -373,7 +384,13 @@ export default function Dashboard() {
     backstory: "",
     allies: "",
     notes: "",
-    treasure: ""
+    treasure: "",
+    age: "",
+    height: "",
+    weight: "",
+    eyes: "",
+    skin: "",
+    hair: ""
   });
 
   const [inventory, setInventory] = useState<{
@@ -423,7 +440,7 @@ export default function Dashboard() {
         (parseInt(inventory.coins.MP) || 0) * 1000;
 
       if (tradeInCopper > currentCopperTotal) {
-        alert("Fondi insufficienti!");
+        alert(t("insufficient_funds", lang));
         return;
       }
 
@@ -628,8 +645,30 @@ export default function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [profiles, setProfiles] = useState<{id: string, name: string, avatar: string, classLevel: string}[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>("profile1");
+  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isAdFree, setIsAdFree] = useState(false);
+  const [activeTier, setActiveTier] = useState<string | null>(null);
 
   useEffect(() => {
+    // Load premium monetization settings
+    const hasAdFree = localStorage.getItem("dnd_ad_free_unlocked") === "true" || localStorage.getItem("dnd_ultimate_pack_unlocked") === "true";
+    setIsAdFree(hasAdFree);
+
+    // Load language preference
+    const savedLang = localStorage.getItem("dnd_language") as Language;
+    if (savedLang) {
+      setLang(savedLang);
+    } else {
+      localStorage.setItem("dnd_language", "en");
+    }
+
+    const savedCompLang = localStorage.getItem("dnd_compendium_language") as Language;
+    if (savedCompLang) {
+      setCompendiumLang(savedCompLang);
+    } else {
+      localStorage.setItem("dnd_compendium_language", "en");
+    }
 
     // Load profiles index
     const savedProfiles = localStorage.getItem("dnd_profiles_list");
@@ -710,7 +749,7 @@ export default function Dashboard() {
         setAttacks([{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "spada.png" }]);
         setSpells(getInitialSpells());
         setFeatures([{ id: "f1", name: "", max: 1, used: 0, recovery: "short" as const, desc: "" }]);
-        setJournal({ backstory: "", allies: "", notes: "", treasure: "" });
+        setJournal({ backstory: "", allies: "", notes: "", treasure: "", age: "", height: "", weight: "", eyes: "", skin: "", hair: "" });
         setInventory({ coins: { MR: "", MA: "", ME: "", MO: "", MP: "" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
         setPassivePerception("10");
         setXp(0);
@@ -728,7 +767,7 @@ export default function Dashboard() {
           attacks: [{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "spada.png" }],
           spells: getInitialSpells(),
           features: [{ id: "f1", name: "", max: 1, used: 0, recovery: "short" as const, desc: "" }],
-          journal: { backstory: "", allies: "", notes: "", treasure: "" },
+          journal: { backstory: "", allies: "", notes: "", treasure: "", age: "", height: "", weight: "", eyes: "", skin: "", hair: "" },
           inventory: { coins: { MR: "", MA: "", ME: "", MO: "", MP: "" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} },
           passivePerception: "10",
           xp: 0,
@@ -780,8 +819,74 @@ export default function Dashboard() {
         });
       }
     }, 1000);
-    return () => clearTimeout(timer);
   }, [charData, hp, stats, attacks, spells, features, journal, inventory, passivePerception, xp, party, combatTracker, combatHistory, deathSaves, gameDays, activeProfileId, hasLoaded]);
+
+  const handlePrint = async () => {
+    try {
+      const { Capacitor } = await import('@capacitor/core');
+      if (Capacitor.isNativePlatform()) {
+        const { Printer } = await import('@capgo/capacitor-printer');
+        await Printer.printWebView({ name: charData.nome || "Dungeon Toolkit Sheet" });
+      } else {
+        window.print();
+      }
+    } catch (e) {
+      console.error("Errore di stampa nativa, utilizzo window.print()", e);
+      window.print();
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    let backListener: any = null;
+    
+    const setupBackButton = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        const listener = await App.addListener('backButton', () => {
+          if (showPurchaseModal) {
+            setShowPurchaseModal(false);
+          } else if (isSidebarOpen) {
+            setIsSidebarOpen(false);
+          } else if (activeWeaponNote) {
+            setActiveWeaponNote(null);
+          } else if (cropImage) {
+            setCropImage(null);
+          } else if (showTradeModal) {
+            setShowTradeModal(false);
+          } else if (showTutorial) {
+            setShowTutorial(false);
+            localStorage.setItem("dnd_tutorial_seen", "true");
+          } else if (isEditMode) {
+            setIsEditMode(false);
+          } else if (activeTab !== "main") {
+            setActiveTab("main");
+          } else {
+            // No modals/actions active, exit the app
+            App.exitApp();
+          }
+        });
+
+        if (!active) {
+          listener.remove();
+        } else {
+          backListener = listener;
+        }
+      } catch (e) {
+        console.log("Capacitor App plugin not active on web platform.", e);
+      }
+    };
+
+    setupBackButton();
+
+    return () => {
+      active = false;
+      if (backListener) {
+        backListener.remove();
+      }
+    };
+  }, [showPurchaseModal, isSidebarOpen, activeWeaponNote, cropImage, showTradeModal, showTutorial, isEditMode, activeTab]);
+
 
   const loadProfileData = (id: string) => {
     // Sospende temporaneamente il salvataggio automatico durante il caricamento di stato
@@ -799,7 +904,7 @@ export default function Dashboard() {
         setAttacks(parsed.attacks || [{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "/sword.png" }]);
         setSpells(parsed.spells || getInitialSpells());
         setFeatures(parsed.features || [{ id: "f1", name: "", max: 1, used: 0, recovery: "short", desc: "" }]);
-        setJournal(parsed.journal || { backstory: "", allies: "", notes: "", treasure: "" });
+        setJournal(parsed.journal || { backstory: "", allies: "", notes: "", treasure: "", age: "", height: "", weight: "", eyes: "", skin: "", hair: "" });
         setInventory(parsed.inventory || { coins: { MR: "0", MA: "0", ME: "0", MO: "0", MP: "0" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
         setPassivePerception(parsed.passivePerception || "10");
         setXp(parsed.xp || 0);
@@ -819,7 +924,7 @@ export default function Dashboard() {
       setAttacks([{ id: "a1", name: "", bonus: "", damage: "", notes: "", icon: "/sword.png" }]);
       setSpells(getInitialSpells());
       setFeatures([{ id: "f1", name: "", max: 1, used: 0, recovery: "short", desc: "" }]);
-      setJournal({ backstory: "", allies: "", notes: "", treasure: "" });
+      setJournal({ backstory: "", allies: "", notes: "", treasure: "", age: "", height: "", weight: "", eyes: "", skin: "", hair: "" });
       setInventory({ coins: { MR: "0", MA: "0", ME: "0", MO: "0", MP: "0" }, equipment: "", baseCapacity: 15, upgrades: [], grid: {} });
       setPassivePerception("10");
       setXp(0);
@@ -837,6 +942,17 @@ export default function Dashboard() {
   };
 
   const createNewProfile = () => {
+    // Controllo se l'utente ha già creato almeno una scheda e non ha sbloccato la versione Premium o il pacchetto supremo
+    const isUltimateUnlocked = localStorage.getItem("dnd_ultimate_pack_unlocked") === "true";
+    const purchasedSlots = parseInt(localStorage.getItem("dnd_purchased_slots_count") || "0");
+    const totalAllowedSlots = 1 + purchasedSlots;
+    const isBlocked = profiles.length >= totalAllowedSlots && !isUltimateUnlocked;
+    
+    if (isBlocked) {
+      setShowPurchaseModal(true);
+      return;
+    }
+
     // Sospende immediatamente il salvataggio automatico per evitare race condition durante il cambio rotta
     setHasLoaded(false);
     const newId = "profile_" + Date.now();
@@ -852,7 +968,7 @@ export default function Dashboard() {
     localStorage.removeItem(`dnd_character_${newId}`);
     
     setIsSidebarOpen(false);
-    router.push("/");
+    router.push("/config");
   };
 
   const deleteProfile = (id: string) => {
@@ -1093,74 +1209,114 @@ export default function Dashboard() {
 
     switch(id) {
       case "stats":
+      case "stats":
+        if (isStatsCollapsed) {
+          return wrap(
+            <div className="bg-white/60 rounded-xl p-4 shadow-sm border border-dnd-blue/20 flex flex-col gap-3 transition-all duration-300">
+              <div className="flex justify-between items-center border-b border-gray-200 pb-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Caratteristiche</span>
+                <button 
+                  onClick={() => setIsStatsCollapsed(false)}
+                  className="text-[10px] font-bold text-dnd-blue hover:text-white bg-slate-100 hover:bg-dnd-blue px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors shadow-sm cursor-pointer"
+                  title="Espandi Caratteristiche"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  ESPANDI
+                </button>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+                {["FOR", "DES", "COS", "INT", "SAG", "CAR"].map(stat => (
+                  <div key={stat} className="bg-white/80 rounded-xl p-2 border border-dnd-blue/10 relative">
+                    <div className="text-[9px] font-bold text-gray-500 mb-0.5">{stat}</div>
+                    <div className="text-xl font-fantasy font-bold text-gray-800">{stats[stat as keyof typeof stats]?.score || "10"}</div>
+                    <div className="text-[10px] font-black text-dnd-blue bg-slate-100/80 rounded-md py-0.5 px-1.5 inline-block mt-1 border border-slate-200">{stats[stat as keyof typeof stats]?.mod || "+0"}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
         return wrap(
-          <div className="flex gap-4 min-h-[100px]">
-             <div className="w-24 flex flex-col gap-4">
-               {["FOR", "DES", "COS", "INT", "SAG", "CAR"].map(stat => (
-                 <div key={stat} className={`bg-white/80 rounded-xl p-2 text-center shadow-sm border relative transition-all hover:-translate-y-1 hover:shadow-lg ${isEditMode ? 'border-dnd-blue ring-1 ring-dnd-blue/30' : 'border-dnd-blue/20'}`}>
-                   <div className="text-[10px] font-bold text-gray-600 mb-1">{stat}</div>
-                   <input 
-                     type="text" 
-                     className={`text-3xl font-fantasy font-bold text-gray-800 ${textClass}`} 
-                     value={stats[stat as keyof typeof stats]?.score || "10"}
-                     onChange={e => handleScoreChange(stat, e.target.value)}
-                     readOnly={!isEditMode} 
-                   />
-                   <div className={`absolute -bottom-3 left-1/2 transform -translate-x-1/2 bg-white rounded-full w-8 h-8 flex items-center justify-center shadow-md border text-xs font-bold text-gray-600 ${isEditMode ? 'border-dnd-blue' : 'border-gray-300'}`}>
-                     <input 
-                       type="text" 
-                       className={`w-full text-center bg-transparent focus:outline-none ${!isEditMode && 'pointer-events-none cursor-default'}`} 
-                       value={stats[stat as keyof typeof stats]?.mod || "+0"}
-                       onChange={e => handleModChange(stat, e.target.value)}
-                       readOnly={!isEditMode} 
-                     />
-                   </div>
-                 </div>
-               ))}
+          <div className="flex flex-col gap-4 transition-all duration-300">
+             <div className="flex justify-between items-center bg-white/40 p-2 rounded-xl border border-gray-200">
+               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 pl-2">Riquadro Caratteristiche</span>
+               <button 
+                 onClick={() => setIsStatsCollapsed(true)}
+                 className="text-[10px] font-bold text-dnd-blue hover:text-white bg-slate-100 hover:bg-dnd-blue px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors shadow-sm cursor-pointer"
+                 title="Riduci Caratteristiche"
+               >
+                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+                 RIDUCI
+               </button>
              </div>
-             <div className="flex-1 flex flex-col gap-4">
-               <div className="bg-white/60 rounded-xl p-3 shadow-sm border border-dnd-blue/20 flex items-center gap-3">
-                 <div className={`w-10 h-8 rounded-full flex items-center justify-center ${isEditMode ? 'border-dnd-blue bg-white' : 'border-gray-400 border'}`}>
-                   <input type="text" className={`font-bold text-gray-800 ${textClass}`} defaultValue="" readOnly={!isEditMode} />
-                 </div>
-                 <span className="text-xs font-bold uppercase text-gray-600 leading-tight">Ispirazione</span>
-               </div>
-               <div className="bg-white/60 rounded-xl p-3 shadow-sm border border-dnd-blue/20 flex items-center gap-3">
-                 <div className={`w-10 h-8 rounded-full border-2 flex items-center justify-center ${isEditMode ? 'border-dnd-blue bg-white' : 'border-dnd-blue/60'}`}>
-                   <input type="text" className={`font-bold text-gray-800 ${textClass}`} defaultValue="+2" readOnly={!isEditMode} />
-                 </div>
-                 <span className="text-xs font-bold uppercase text-gray-600 leading-tight">Bonus di Competenza</span>
-               </div>
-               <div className="bg-white/60 rounded-xl p-4 shadow-sm border border-dnd-blue/20">
-                 <div className="flex flex-col gap-1.5 mb-2">
-                   {["Forza", "Destrezza", "Costituzione", "Intelligenza", "Saggezza", "Carisma"].map(save => (
-                     <div key={save} className={`flex items-center gap-2 text-xs ${!isEditMode && 'opacity-90'}`}>
-                       <input type="checkbox" className={`rounded-full flex-shrink-0 w-3.5 h-3.5 appearance-none border border-gray-400 checked:bg-dnd-blue checked:border-transparent ${!isEditMode ? 'pointer-events-none' : 'cursor-pointer'}`} readOnly={!isEditMode} />
-                       <input type="text" className={`w-6 text-center border-b border-gray-400 font-bold bg-transparent focus:outline-none ${isEditMode ? 'focus:border-dnd-blue hover:bg-white/50' : 'pointer-events-none'}`} defaultValue="+0" readOnly={!isEditMode} />
-                       <span className="text-gray-800 whitespace-nowrap">{save}</span>
-                     </div>
-                   ))}
-                 </div>
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400 text-center">Tiri Salvezza</h3>
-               </div>
-               <div className="bg-white/60 rounded-xl p-4 shadow-sm border border-dnd-blue/20 flex-1">
-                 <div className="flex flex-col gap-1 mb-2">
-                   {[
-                     "Acrobazia (Des)", "Addestrare Animali (Sag)", "Arcano (Int)", "Atletica (For)",
-                     "Furtività (Des)", "Indagare (Int)", "Inganno (Car)", "Intimidire (Car)",
-                     "Intrattenere (Car)", "Intuizione (Sag)", "Medicina (Sag)", "Natura (Int)",
-                     "Percezione (Sag)", "Persuasione (Car)", "Rapidità di Mano (Des)",
-                     "Religione (Int)", "Sopravvivenza (Sag)", "Storia (Int)"
-                   ].map(skill => (
-                     <div key={skill} className={`flex items-center gap-2 text-[11px] ${!isEditMode && 'opacity-90'}`}>
-                       <input type="checkbox" className={`rounded-full flex-shrink-0 w-3.5 h-3.5 appearance-none border border-gray-400 checked:bg-dnd-blue checked:border-transparent ${!isEditMode ? 'pointer-events-none' : 'cursor-pointer'}`} readOnly={!isEditMode} />
-                       <input type="text" className={`w-6 text-center border-b border-gray-400 font-bold bg-transparent focus:outline-none ${isEditMode ? 'focus:border-dnd-blue hover:bg-white/50' : 'pointer-events-none'}`} defaultValue="+0" readOnly={!isEditMode} />
-                       <span className="text-gray-800 whitespace-nowrap tracking-tight">{skill}</span>
-                     </div>
-                   ))}
-                 </div>
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400 text-center">Abilità</h3>
-               </div>
+             <div className="flex gap-4 min-h-[100px]">
+                <div className="w-24 flex flex-col gap-4">
+                  {["FOR", "DES", "COS", "INT", "SAG", "CAR"].map(stat => (
+                    <div key={stat} className={`bg-white/80 rounded-xl p-2 text-center shadow-sm border relative transition-all hover:-translate-y-1 hover:shadow-lg ${isEditMode ? 'border-dnd-blue ring-1 ring-dnd-blue/30' : 'border-dnd-blue/20'}`}>
+                      <div className="text-[10px] font-bold text-gray-600 mb-1">{stat}</div>
+                      <input 
+                        type="text" 
+                        className={`text-3xl font-fantasy font-bold text-gray-800 ${textClass}`} 
+                        value={stats[stat as keyof typeof stats]?.score || "10"}
+                        onChange={e => handleScoreChange(stat, e.target.value)}
+                        readOnly={!isEditMode} 
+                      />
+                      <div className={`absolute -bottom-3 left-1/2 transform -translate-x-1/2 bg-white rounded-full w-8 h-8 flex items-center justify-center shadow-md border text-xs font-bold text-gray-600 ${isEditMode ? 'border-dnd-blue' : 'border-gray-300'}`}>
+                        <input 
+                          type="text" 
+                          className={`w-full text-center bg-transparent focus:outline-none ${!isEditMode && 'pointer-events-none cursor-default'}`} 
+                          value={stats[stat as keyof typeof stats]?.mod || "+0"}
+                          onChange={e => handleModChange(stat, e.target.value)}
+                          readOnly={!isEditMode} 
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex-1 flex flex-col gap-4">
+                  <div className="bg-white/60 rounded-xl p-3 shadow-sm border border-dnd-blue/20 flex items-center gap-3">
+                    <div className={`w-10 h-8 rounded-full flex items-center justify-center ${isEditMode ? 'border-dnd-blue bg-white' : 'border-gray-400 border'}`}>
+                      <input type="text" className={`font-bold text-gray-800 ${textClass}`} defaultValue="" readOnly={!isEditMode} />
+                    </div>
+                    <span className="text-xs font-bold uppercase text-gray-600 leading-tight">Ispirazione</span>
+                  </div>
+                  <div className="bg-white/60 rounded-xl p-3 shadow-sm border border-dnd-blue/20 flex items-center gap-3">
+                    <div className={`w-10 h-8 rounded-full border-2 flex items-center justify-center ${isEditMode ? 'border-dnd-blue bg-white' : 'border-dnd-blue/60'}`}>
+                      <input type="text" className={`font-bold text-gray-800 ${textClass}`} defaultValue="+2" readOnly={!isEditMode} />
+                    </div>
+                    <span className="text-xs font-bold uppercase text-gray-600 leading-tight">Bonus di Competenza</span>
+                  </div>
+                  <div className="bg-white/60 rounded-xl p-4 shadow-sm border border-dnd-blue/20">
+                    <div className="flex flex-col gap-1.5 mb-2">
+                      {["Forza", "Destrezza", "Costituzione", "Intelligenza", "Saggezza", "Carisma"].map(save => (
+                        <div key={save} className={`flex items-center gap-2 text-xs ${!isEditMode && 'opacity-90'}`}>
+                          <input type="checkbox" className={`rounded-full flex-shrink-0 w-3.5 h-3.5 appearance-none border border-gray-400 checked:bg-dnd-blue checked:border-transparent ${!isEditMode ? 'pointer-events-none' : 'cursor-pointer'}`} readOnly={!isEditMode} />
+                          <input type="text" className={`w-6 text-center border-b border-gray-400 font-bold bg-transparent focus:outline-none ${isEditMode ? 'focus:border-dnd-blue hover:bg-white/50' : 'pointer-events-none'}`} defaultValue="+0" readOnly={!isEditMode} />
+                          <span className="text-gray-800 whitespace-nowrap">{save}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <h3 className="text-[10px] uppercase font-bold text-gray-400 text-center">Tiri Salvezza</h3>
+                  </div>
+                  <div className="bg-white/60 rounded-xl p-4 shadow-sm border border-dnd-blue/20 flex-1">
+                    <div className="flex flex-col gap-1 mb-2">
+                      {[
+                        "Acrobazia (Des)", "Addestrare Animali (Sag)", "Arcano (Int)", "Atletica (For)",
+                        "Furtività (Des)", "Indagare (Int)", "Inganno (Car)", "Intimidire (Car)",
+                        "Intrattenere (Car)", "Intuizione (Sag)", "Medicina (Sag)", "Natura (Int)",
+                        "Percezione (Sag)", "Persuasione (Car)", "Rapidità di Mano (Des)",
+                        "Religione (Int)", "Sopravvivenza (Sag)", "Storia (Int)"
+                      ].map(skill => (
+                        <div key={skill} className={`flex items-center gap-2 text-[11px] ${!isEditMode && 'opacity-90'}`}>
+                          <input type="checkbox" className={`rounded-full flex-shrink-0 w-3.5 h-3.5 appearance-none border border-gray-400 checked:bg-dnd-blue checked:border-transparent ${!isEditMode ? 'pointer-events-none' : 'cursor-pointer'}`} readOnly={!isEditMode} />
+                          <input type="text" className={`w-6 text-center border-b border-gray-400 font-bold bg-transparent focus:outline-none ${isEditMode ? 'focus:border-dnd-blue hover:bg-white/50' : 'pointer-events-none'}`} defaultValue="+0" readOnly={!isEditMode} />
+                          <span className="text-gray-800 whitespace-nowrap tracking-tight">{skill}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <h3 className="text-[10px] uppercase font-bold text-gray-400 text-center">Abilità</h3>
+                  </div>
+                </div>
              </div>
           </div>
         );
@@ -1280,7 +1436,7 @@ export default function Dashboard() {
                      <tr key={atk.id} className="border-b border-gray-200 group/atk">
                         <td className="py-2 flex flex-col justify-center">
                           <div className="flex items-center gap-1">
-                            {isEditMode && <button onClick={() => removeAttack(atk.id)} className="text-red-400 hover:text-red-600 font-bold px-1 opacity-0 group-hover/atk:opacity-100 transition-opacity" title="Rimuovi">✕</button>}
+                            {isEditMode && <button onClick={() => removeAttack(atk.id)} className="text-red-400 hover:text-red-600 font-bold px-1 opacity-100 lg:opacity-0 lg:group-hover/atk:opacity-100 transition-opacity" title="Rimuovi">✕</button>}
                             
                             <div className="relative group/icon">
                                <img src={`/${atk.icon || 'spada.png'}`} alt="icon" className="w-5 h-5 object-contain opacity-70" />
@@ -1528,7 +1684,8 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 relative selection:bg-dnd-blue selection:text-white">
-      {/* Animated Aurora Background */}
+      <div className="screen-only">
+        {/* Animated Aurora Background */}
       <div className="fixed inset-0 z-0 pointer-events-none opacity-[0.15]">
         <div className="absolute top-[-10%] left-[-10%] w-[40vw] h-[40vw] rounded-full bg-blue-500 blur-[120px] mix-blend-multiply animate-[spin_20s_linear_infinite]"></div>
         <div className="absolute top-[20%] right-[-10%] w-[50vw] h-[50vw] rounded-full bg-rose-400 blur-[120px] mix-blend-multiply animate-[spin_25s_linear_infinite_reverse]"></div>
@@ -1549,7 +1706,7 @@ export default function Dashboard() {
                  )}
                  <div className="absolute -bottom-1 -right-1 bg-dnd-blue text-white font-fantasy font-bold text-[9px] w-5 h-5 rounded-md border-2 border-white shadow flex items-center justify-center">
                     {currentLevel}
-                 </div>
+</div>
               </div>
               <div className="min-w-0">
                  <h2 className="font-fantasy font-bold text-lg text-gray-800 leading-tight truncate">{charData.nome || "Nome Eroe"}</h2>
@@ -1559,26 +1716,36 @@ export default function Dashboard() {
 
            {/* Compact Right: Essential controls */}
            <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-              <div className="flex bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 shadow-sm shrink-0 items-center h-8" title="Giorni di Gioco">
-                 <span className="text-[9px] font-bold text-amber-800 uppercase tracking-wider mr-1">Giorno</span>
+              <div className="flex bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 shadow-sm shrink-0 items-center h-8" title={t("game_day", lang)}>
+                 <span className="text-[9px] font-bold text-amber-800 uppercase tracking-wider mr-1">{t("day", lang)}</span>
                  <input type="number" className="w-8 bg-transparent font-black text-amber-900 text-xs focus:outline-none text-center pointer-events-none" value={gameDays} readOnly />
               </div>
+
+              <button 
+                onClick={handlePrint}
+                className="px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wider uppercase transition-all shadow-sm h-8 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-1"
+                title={t("export_pdf", lang)}
+              >
+                <span>🖨️</span>
+                <span>PDF</span>
+              </button>
+
               <button 
                 onClick={() => setIsEditMode(!isEditMode)} 
                 className={`px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wider uppercase transition-all shadow-sm h-8 ${isEditMode ? 'bg-dnd-blue text-white shadow-md' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
               >
-                {isEditMode ? "SALVA" : "MODIFICA"}
+                {isEditMode ? (lang === "en" ? "SAVE" : "SALVA") : (lang === "en" ? "EDIT" : "MODIFICA")}
               </button>
               <button 
                 onClick={() => setIsCombatMode(!isCombatMode)} 
                 className={`px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wider uppercase transition-all shadow-sm h-8 ${isCombatMode ? 'bg-rose-900 text-white shadow-md' : 'bg-white border border-rose-200 text-rose-800 hover:bg-rose-50'}`}
               >
-                {isCombatMode ? "ESCI COMBAT" : "COMBAT"}
+                {isCombatMode ? (lang === "en" ? "EXIT COMBAT" : "ESCI COMBAT") : (lang === "en" ? "COMBAT" : "COMBAT")}
               </button>
               <button 
                 onClick={() => setIsHeaderCollapsed(false)}
                 className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shadow-sm border border-slate-200 transition-all hover:scale-105"
-                title="Espandi Scheda Iniziale"
+                title={lang === "en" ? "Expand Header" : "Espandi Scheda Iniziale"}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
               </button>
@@ -1629,22 +1796,22 @@ export default function Dashboard() {
                    } font-fantasy font-bold text-gray-800 bg-transparent focus:outline-none w-full min-w-0 placeholder-gray-300 transition-colors ${!isEditMode && 'pointer-events-none'} ${isEditMode && 'border-b-2 border-dnd-blue/30 focus:border-dnd-blue hover:bg-gray-50'}`} 
                    value={charData.nome} 
                    onChange={e => setCharData({...charData, nome: e.target.value})} 
-                   placeholder="Nome Eroe"
+                   placeholder={lang === "en" ? "Hero Name" : "Nome Eroe"}
                    readOnly={!isEditMode}
                  />
-                 <div className="hidden sm:flex items-center bg-amber-50 border border-amber-200 rounded-lg px-3 py-1 shadow-sm shrink-0" title="Giorni di Gioco (Avanzano col Riposo Lungo)">
+                 <div className="hidden sm:flex items-center bg-amber-50 border border-amber-200 rounded-lg px-3 py-1 shadow-sm shrink-0" title={lang === "en" ? "Game Days (Advances with Long Rest)" : "Giorni di Gioco (Avanzano col Riposo Lungo)"}>
                     <img src="/dragon.png" className="w-4 h-4 opacity-40 mr-2 grayscale" alt="Time" />
-                    <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider mr-2">Giorno</span>
+                    <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider mr-2">{t("day", lang)}</span>
                     <input type="number" className={`w-10 bg-transparent font-black text-amber-900 text-sm focus:outline-none text-center ${!isEditMode && 'pointer-events-none'}`} value={gameDays} onChange={e => setGameDays(parseInt(e.target.value) || 1)} readOnly={!isEditMode} />
                  </div>
                </div>
                {/* Fallback for mobile */}
                <div className="sm:hidden flex items-center bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 shadow-sm mb-2 w-fit">
-                  <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider mr-2">Giorno di Gioco</span>
+                  <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider mr-2">{t("game_day", lang)}</span>
                   <input type="number" className={`w-8 bg-transparent font-black text-amber-900 text-sm focus:outline-none text-center ${!isEditMode && 'pointer-events-none'}`} value={gameDays} onChange={e => setGameDays(parseInt(e.target.value) || 1)} readOnly={!isEditMode} />
                </div>
                <div className="flex gap-2 mt-1 md:mt-2">
-                  <input type="text" className={`text-sm md:text-base font-bold text-dnd-blue uppercase tracking-widest bg-transparent focus:outline-none w-full min-w-0 ${!isEditMode && 'pointer-events-none'} ${isEditMode && 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-blue-50'}`} value={charData.classe} onChange={e => setCharData({...charData, classe: e.target.value})} placeholder="Classe e Livello" readOnly={!isEditMode} />
+                  <input type="text" className={`text-sm md:text-base font-bold text-dnd-blue uppercase tracking-widest bg-transparent focus:outline-none w-full min-w-0 ${!isEditMode && 'pointer-events-none'} ${isEditMode && 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-blue-50'}`} value={charData.classe} onChange={e => setCharData({...charData, classe: e.target.value})} placeholder={t("class", lang)} readOnly={!isEditMode} />
                </div>
             </div>
           </div>
@@ -1654,20 +1821,20 @@ export default function Dashboard() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 text-xs md:text-sm">
                {/* Info Pills */}
                <div className="bg-gray-50/80 rounded-2xl p-2.5 md:p-3 border border-gray-100 shadow-sm flex flex-col transition-colors hover:bg-white min-w-0">
-                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">Razza</span>
-                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.razza || ""} onChange={e => setCharData({...charData, razza: e.target.value})} placeholder="Razza" readOnly={!isEditMode} />
+                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">{t("race", lang)}</span>
+                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.razza || ""} onChange={e => setCharData({...charData, razza: e.target.value})} placeholder={t("race", lang)} readOnly={!isEditMode} />
                </div>
                <div className="bg-gray-50/80 rounded-2xl p-2.5 md:p-3 border border-gray-100 shadow-sm flex flex-col transition-colors hover:bg-white min-w-0">
                   <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">Background</span>
                   <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.background || ""} onChange={e => setCharData({...charData, background: e.target.value})} placeholder="Background" readOnly={!isEditMode} />
                </div>
                <div className="bg-gray-50/80 rounded-2xl p-2.5 md:p-3 border border-gray-100 shadow-sm flex flex-col transition-colors hover:bg-white min-w-0">
-                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">Allineamento</span>
-                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.allineamento || ""} onChange={e => setCharData({...charData, allineamento: e.target.value})} placeholder="Allineamento" readOnly={!isEditMode} />
+                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">{lang === "en" ? "Alignment" : "Allineamento"}</span>
+                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.allineamento || ""} onChange={e => setCharData({...charData, allineamento: e.target.value})} placeholder={lang === "en" ? "Alignment" : "Allineamento"} readOnly={!isEditMode} />
                </div>
                <div className="bg-gray-50/80 rounded-2xl p-2.5 md:p-3 border border-gray-100 shadow-sm flex flex-col transition-colors hover:bg-white min-w-0">
-                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">Giocatore</span>
-                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.nomeGiocatore || ""} onChange={e => setCharData({...charData, nomeGiocatore: e.target.value})} placeholder="Giocatore" readOnly={!isEditMode} />
+                  <span className="text-[8px] md:text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 truncate">{lang === "en" ? "Player" : "Giocatore"}</span>
+                  <input type="text" className={`bg-transparent focus:outline-none w-full font-bold min-w-0 text-center text-xs md:text-sm ${!isEditMode ? 'pointer-events-none cursor-default' : 'border-b border-dnd-blue/30 focus:border-dnd-blue hover:bg-white/30'}`} value={charData.nomeGiocatore || ""} onChange={e => setCharData({...charData, nomeGiocatore: e.target.value})} placeholder={lang === "en" ? "Player" : "Giocatore"} readOnly={!isEditMode} />
                </div>
             </div>
 
@@ -1675,7 +1842,7 @@ export default function Dashboard() {
             <div className="bg-white rounded-2xl p-4 shadow-[0_2px_10px_rgb(0,0,0,0.02)] border border-gray-100 relative overflow-hidden">
               <div className="flex justify-between items-end mb-2 relative z-10">
                  <div>
-                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Punti Esperienza</span>
+                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">{t("experience_points", lang)}</span>
                    <span className="text-sm font-black text-gray-700">{xp} <span className="text-gray-400 font-normal text-xs">/ {nextThreshold} XP</span></span>
                  </div>
                  <span className="text-xs font-bold text-dnd-blue bg-blue-50 px-2 py-1 rounded-lg border border-blue-100">{Math.round(progressPercent)}%</span>
@@ -1683,7 +1850,7 @@ export default function Dashboard() {
               {/* XP progress bar */}
               <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden relative cursor-pointer shadow-inner" onClick={() => {
                 if (!isEditMode) return;
-                const newXp = window.prompt(`Inserisci nuovi Punti Esperienza (Attuali: ${xp})`, String(xp));
+                const newXp = window.prompt(lang === "en" ? `Enter new Experience Points (Current: ${xp})` : `Inserisci nuovi Punti Esperienza (Attuali: ${xp})`, String(xp));
                 if (newXp && !isNaN(parseInt(newXp))) setXp(parseInt(newXp));
               }}>
                  <div className="h-full bg-slate-800 rounded-full transition-all duration-1000 relative" style={{ width: `${progressPercent}%` }}>
@@ -1695,14 +1862,15 @@ export default function Dashboard() {
 
           {/* Right: Action Buttons */}
           <div className="flex flex-col gap-2 w-full xl:w-auto min-w-[180px] relative z-10">
+
             <div className="flex gap-2 w-full">
                <button onClick={handleShortRest} className="flex-1 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-xl font-bold shadow-sm transition-all text-[10px] py-2 flex items-center justify-center gap-1.5 uppercase tracking-widest">
-                 <img src="/riposo-breve.png" alt="Riposo Breve" className="w-3.5 h-3.5 opacity-60 grayscale" />
-                 BREVE
+                  <img src="/riposo-breve.png" alt="Riposo Breve" className="w-3.5 h-3.5 opacity-60 grayscale" />
+                  {t("short_rest", lang)}
                </button>
                <button onClick={handleLongRest} className="flex-1 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-xl font-bold shadow-sm transition-all text-[10px] py-2 flex items-center justify-center gap-1.5 uppercase tracking-widest">
-                 <img src="/riposo-lungo.png" alt="Riposo Lungo" className="w-3.5 h-3.5 opacity-60 grayscale" />
-                 LUNGO
+                  <img src="/riposo-lungo.png" alt="Riposo Lungo" className="w-3.5 h-3.5 opacity-60 grayscale" />
+                  {t("long_rest", lang)}
                </button>
             </div>
             <button 
@@ -1710,24 +1878,33 @@ export default function Dashboard() {
               className={`flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold shadow-sm transition-all text-sm tracking-widest whitespace-nowrap uppercase ${isEditMode ? 'bg-dnd-blue text-white shadow-md' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:shadow-md hover:text-dnd-blue'}`}
             >
               <img src="/edit-mode-icon.png" alt="Edit" className={`w-4 h-4 transition-all ${isEditMode ? 'brightness-0 invert' : 'opacity-60'}`} />
-              {isEditMode ? "SALVA MODIFICHE" : "MODIFICA SCHEDA"}
+              {isEditMode ? t("save_changes", lang) : t("edit_sheet", lang)}
             </button>
             <button 
               onClick={() => setIsCombatMode(!isCombatMode)}
               className={`flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold shadow-sm transition-all text-sm tracking-widest whitespace-nowrap uppercase ${isCombatMode ? 'bg-rose-900 text-white shadow-md' : 'bg-white border border-rose-200 text-rose-800 hover:bg-rose-50 hover:shadow-md'}`}
             >
               {!isCombatMode && <img src="/sword.png" alt="Sword" className="w-4 h-4 opacity-70 grayscale" />}
-              {isCombatMode ? "ESCI COMBATTIMENTO" : "COMBATTIMENTO"}
+              {isCombatMode ? t("exit_combat", lang) : t("combat", lang)}
+            </button>
+            
+            <button 
+              onClick={handlePrint}
+              className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold shadow-sm transition-all text-sm tracking-widest whitespace-nowrap uppercase bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:shadow-md hover:text-dnd-blue"
+              title={t("export_pdf", lang)}
+            >
+              <span className="text-base">🖨️</span>
+              {t("export_pdf", lang)}
             </button>
             
             {/* COLLAPSE HEADER BUTTON */}
             <button 
               onClick={() => setIsHeaderCollapsed(true)}
               className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold shadow-sm transition-all text-xs tracking-widest whitespace-nowrap uppercase bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200"
-              title="Riduci Intestazione"
+              title={lang === "en" ? "Collapse Header" : "Riduci Intestazione"}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-              RIDUCI SCHEDA
+              {t("collapse_header", lang)}
             </button>
           </div>
         </div>
@@ -1815,32 +1992,56 @@ export default function Dashboard() {
           {/* Header Incantesimi */}
           <div className={`rounded-xl p-4 shadow-sm border grid grid-cols-1 md:grid-cols-4 gap-4 ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
             <div className="flex flex-col border-b border-gray-300">
-               <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full ${!isEditMode && 'pointer-events-none text-center'}`} placeholder="Classe Incantatore" readOnly={!isEditMode} />
-               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">Classe Incantatore</label>
+               <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full ${!isEditMode && 'pointer-events-none text-center'}`} placeholder={lang === "en" ? "Spellcasting Class" : "Classe Incantatore"} readOnly={!isEditMode} />
+               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{lang === "en" ? "Spellcasting Class" : "Classe Incantatore"}</label>
             </div>
             <div className="flex flex-col border-b border-gray-300">
-               <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full ${!isEditMode && 'pointer-events-none text-center'}`} placeholder="Saggezza" readOnly={!isEditMode} />
-               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">Caratteristica</label>
+               <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full ${!isEditMode && 'pointer-events-none text-center'}`} placeholder={lang === "en" ? "Spellcasting Ability" : "Caratteristica"} readOnly={!isEditMode} />
+               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{lang === "en" ? "Ability" : "Caratteristica"}</label>
             </div>
             <div className="flex flex-col border-b border-gray-300">
                <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full text-center ${!isEditMode && 'pointer-events-none'}`} defaultValue="13" readOnly={!isEditMode} />
-               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">CD Tiro Salvezza</label>
+               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{lang === "en" ? "Save DC" : "CD Tiro Salvezza"}</label>
             </div>
             <div className="flex flex-col border-b border-gray-300">
                <input type="text" className={`font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full text-center ${!isEditMode && 'pointer-events-none'}`} defaultValue="+5" readOnly={!isEditMode} />
-               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">Bonus Attacco</label>
+               <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{lang === "en" ? "Attack Bonus" : "Bonus Attacco"}</label>
             </div>
           </div>
 
           {/* Motore di Ricerca Compendio */}
           <div className="bg-white/80 rounded-xl p-4 shadow-sm border border-dnd-blue/20">
-            <h2 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
-              <img src="/magic.png" alt="magic" className="w-5 h-5 opacity-80" /> Compendio Ufficiale SRD (Italiano)
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                <img src="/magic.png" alt="magic" className="w-5 h-5 opacity-80" /> {t("spell_compendium_title", lang)}
+              </h2>
+              {/* Compendium Language Switcher (ITA / ENG) */}
+              <div className="flex bg-slate-100 border border-slate-200 rounded-lg p-0.5 shadow-sm items-center h-8 select-none">
+                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider px-2 border-r border-slate-200">{t("compendium_lang_toggle", lang)}</span>
+                <button 
+                  onClick={() => {
+                    setCompendiumLang("en");
+                    localStorage.setItem("dnd_compendium_language", "en");
+                  }} 
+                  className={`px-3 py-0.5 rounded text-[10px] font-black transition-all ${compendiumLang === "en" ? "bg-slate-800 text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}
+                >
+                  ENG
+                </button>
+                <button 
+                  onClick={() => {
+                    setCompendiumLang("it");
+                    localStorage.setItem("dnd_compendium_language", "it");
+                  }} 
+                  className={`px-3 py-0.5 rounded text-[10px] font-black transition-all ${compendiumLang === "it" ? "bg-slate-800 text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}
+                >
+                  ITA
+                </button>
+              </div>
+            </div>
             <div className="relative">
               <input 
                 type="text" 
-                placeholder="Cerca un incantesimo ufficiale per nome (es. Palla di Fuoco)..." 
+                placeholder={t("spell_search_placeholder", lang)} 
                 className="w-full bg-white border border-gray-300 rounded-lg py-2 px-4 text-sm focus:outline-none focus:border-dnd-blue focus:ring-1 focus:ring-dnd-blue"
                 value={spellSearchQuery}
                 onChange={e => {
@@ -1857,11 +2058,11 @@ export default function Dashboard() {
                       onClick={() => setSelectedCompendiumSpell(s)}
                     >
                       <span className="font-bold text-dnd-blue text-sm">{s.name_it}</span>
-                      <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded-full">{s.level === "0" ? "Trucchetto" : `Liv. ${s.level}`} - {s.school}</span>
+                      <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded-full">{s.level === "0" ? t("cantrip", lang) : `${t("level_plural", lang).replace("{level}", s.level)}`} - {s.school}</span>
                     </div>
                   ))}
                   {spellCompendium.filter(s => s.name_it.toLowerCase().includes(spellSearchQuery.toLowerCase())).length === 0 && (
-                    <div className="p-3 text-gray-500 text-xs text-center">Nessun incantesimo trovato.</div>
+                    <div className="p-3 text-gray-500 text-xs text-center">{t("no_spells_found", lang)}</div>
                   )}
                 </div>
               )}
@@ -1877,25 +2078,25 @@ export default function Dashboard() {
                   <div>
                     <h3 className="text-lg font-black text-dnd-blue">{selectedCompendiumSpell.name_it}</h3>
                     <p className="text-xs text-gray-500 italic font-bold">
-                      {selectedCompendiumSpell.level === "0" ? "Trucchetto" : `Incantesimo di Livello ${selectedCompendiumSpell.level}`} - {selectedCompendiumSpell.school}
+                      {selectedCompendiumSpell.level === "0" ? t("cantrip", lang) : t("spell_level_label", lang).replace("{level}", selectedCompendiumSpell.level)} - {selectedCompendiumSpell.school}
                     </p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4 text-xs">
-                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">Tempo di Lancio:</span>{selectedCompendiumSpell.casting_time}</div>
-                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">Gittata:</span>{selectedCompendiumSpell.range}</div>
-                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">Componenti:</span>{selectedCompendiumSpell.components}</div>
-                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">Durata:</span>{selectedCompendiumSpell.duration}</div>
+                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">{t("casting_time", lang)}</span>{selectedCompendiumSpell.casting_time}</div>
+                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">{t("range_label", lang)}</span>{selectedCompendiumSpell.range}</div>
+                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">{t("components_label", lang)}</span>{selectedCompendiumSpell.components}</div>
+                  <div className="bg-white p-2 rounded border"><span className="font-bold text-gray-700 block">{t("duration_label", lang)}</span>{selectedCompendiumSpell.duration}</div>
                 </div>
                 <div className="text-xs text-gray-800 leading-relaxed whitespace-pre-wrap mb-4">
                   {selectedCompendiumSpell.description_it}
                 </div>
                 <div className="flex gap-2 justify-end border-t border-slate-200 pt-3">
                   <button onClick={() => addCompendiumSpellToKnown(selectedCompendiumSpell, false)} className="px-3 py-1.5 bg-white border border-dnd-blue text-dnd-blue rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors">
-                    Aggiungi a Conosciuti
+                    {t("add_to_known", lang)}
                   </button>
                   <button onClick={() => addCompendiumSpellToKnown(selectedCompendiumSpell, true)} className="px-3 py-1.5 bg-dnd-blue text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition-colors">
-                    Aggiungi e Prepara
+                    {t("add_and_prepare", lang)}
                   </button>
                 </div>
               </div>
@@ -1905,60 +2106,60 @@ export default function Dashboard() {
           {/* Lista Livelli */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(level => (
-               <div key={level} className={`rounded-xl shadow-sm border flex flex-col overflow-hidden ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/80 border-dnd-blue/20'}`}>
-                 <div className="bg-gray-100 p-2 border-b border-gray-300 flex justify-between items-center">
-                    <div className="flex items-center gap-2">
-                       <span className="text-xs font-bold text-gray-600">{level === 0 ? "Trucchetti" : `Livello ${level}`}</span>
-                       {isEditMode && level > 0 && (
-                          <select 
-                            className="text-[9px] bg-white border border-gray-300 rounded p-0.5 text-gray-500 focus:outline-none"
-                            value={spellSlots[level].recovery}
-                            onChange={e => setSpellSlots(prev => ({...prev, [level]: {...prev[level], recovery: e.target.value as "long"|"short"}}))}
-                          >
-                            <option value="long">Lungo</option>
-                            <option value="short">Breve</option>
-                          </select>
-                       )}
-                    </div>
-                    {level > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        {isEditMode && (
-                          <button onClick={() => setSpellSlots(prev => ({...prev, [level]: {...prev[level], bonus: Math.max(-prev[level].base, prev[level].bonus - 1)}}))} className="text-gray-400 hover:text-red-500 px-1 font-bold leading-none">-</button>
+                <div key={level} className={`rounded-xl shadow-sm border flex flex-col overflow-hidden ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/80 border-dnd-blue/20'}`}>
+                  <div className="bg-gray-100 p-2 border-b border-gray-300 flex justify-between items-center">
+                     <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-gray-600">{level === 0 ? t("cantrips_plural", lang) : t("level_plural", lang).replace("{level}", String(level))}</span>
+                        {isEditMode && level > 0 && (
+                           <select 
+                             className="text-[9px] bg-white border border-gray-300 rounded p-0.5 text-gray-500 focus:outline-none"
+                             value={spellSlots[level].recovery}
+                             onChange={e => setSpellSlots(prev => ({...prev, [level]: {...prev[level], recovery: e.target.value as "long"|"short"}}))}
+                           >
+                             <option value="long">{t("long_rest", lang)}</option>
+                             <option value="short">{t("short_rest", lang)}</option>
+                           </select>
                         )}
-                        <div className="flex gap-1">
-                          {Array.from({ length: spellSlots[level].base + spellSlots[level].bonus }).map((_, idx) => (
-                             <motion.button
-                               whileHover={{ scale: 1.2 }}
-                               whileTap={{ scale: 0.8 }}
-                               key={idx}
-                               onClick={() => toggleSpellSlot(level, idx)}
-                               className={`w-4 h-4 rounded-full border border-slate-400 transition-colors shadow-inner ${idx < spellSlots[level].used ? 'bg-slate-700' : 'bg-white hover:bg-slate-200'}`}
-                             />
-                          ))}
-                        </div>
-                        {isEditMode && (
-                          <button onClick={() => setSpellSlots(prev => ({...prev, [level]: {...prev[level], bonus: prev[level].bonus + 1}}))} className="text-gray-400 hover:text-green-500 px-1 font-bold leading-none">+</button>
-                        )}
-                      </div>
-                    )}
-                 </div>
-                 <div className="p-3 flex flex-col gap-1.5 min-h-[150px]">
-                   {spells[level].map(spell => (
-                     <div key={spell.id} className={`flex items-center gap-2 border-b border-gray-200 pb-1 group/spell ${!isEditMode && spell.prepared && spell.name ? 'cursor-pointer hover:bg-slate-100 transition-colors rounded px-1' : ''}`} onClick={() => { if (!isEditMode && spell.prepared && spell.name) castSpell(level, spell.name); }}>
-                       {level > 0 && <input type="checkbox" checked={spell.prepared} onChange={e => updateSpell(level, spell.id, 'prepared', e.target.checked)} className="rounded-full w-3 h-3 border-gray-400 checked:bg-dnd-blue appearance-none border checked:border-transparent cursor-pointer" disabled={!isEditMode} />}
-                       <input type="text" className={`w-full bg-transparent focus:outline-none text-xs ${!isEditMode && spell.prepared && spell.name ? 'cursor-pointer text-dnd-blue font-bold group-hover/spell:text-dnd-red transition-colors' : ''}`} placeholder="Nome Incantesimo..." value={spell.name} onChange={e => updateSpell(level, spell.id, 'name', e.target.value)} readOnly={!isEditMode}/>
-                       {!isEditMode && spell.prepared && spell.name && <button className="text-[9px] font-bold text-dnd-blue opacity-50 group-hover/spell:opacity-100 group-hover/spell:text-dnd-red transition-all">LANCIA</button>}
-                       {isEditMode && <button onClick={() => removeSpell(level, spell.id)} className="text-red-400 hover:text-red-600 font-bold px-1 opacity-0 group-hover/spell:opacity-100 transition-opacity">✕</button>}
                      </div>
-                   ))}
-                   {isEditMode && (
-                     <button onClick={() => addSpell(level)} className="text-center text-[10px] uppercase font-bold text-dnd-blue bg-dnd-blue/10 hover:bg-dnd-blue/20 rounded-md py-1 mt-1 transition-colors">
-                       + Aggiungi
-                     </button>
-                   )}
-                 </div>
-               </div>
-             ))}
+                     {level > 0 && (
+                       <div className="flex items-center gap-1.5">
+                         {isEditMode && (
+                           <button onClick={() => setSpellSlots(prev => ({...prev, [level]: {...prev[level], bonus: Math.max(-prev[level].base, prev[level].bonus - 1)}}))} className="text-gray-400 hover:text-red-500 px-1 font-bold leading-none">-</button>
+                         )}
+                         <div className="flex gap-1">
+                           {Array.from({ length: spellSlots[level].base + spellSlots[level].bonus }).map((_, idx) => (
+                              <motion.button
+                                whileHover={{ scale: 1.2 }}
+                                whileTap={{ scale: 0.8 }}
+                                key={idx}
+                                onClick={() => toggleSpellSlot(level, idx)}
+                                className={`w-4 h-4 rounded-full border border-slate-400 transition-colors shadow-inner ${idx < spellSlots[level].used ? 'bg-slate-700' : 'bg-white hover:bg-slate-200'}`}
+                              />
+                           ))}
+                         </div>
+                         {isEditMode && (
+                           <button onClick={() => setSpellSlots(prev => ({...prev, [level]: {...prev[level], bonus: prev[level].bonus + 1}}))} className="text-gray-400 hover:text-green-500 px-1 font-bold leading-none">+</button>
+                         )}
+                       </div>
+                     )}
+                  </div>
+                  <div className="p-3 flex flex-col gap-1.5 min-h-[150px]">
+                    {spells[level].map(spell => (
+                      <div key={spell.id} className={`flex items-center gap-2 border-b border-gray-200 pb-1 group/spell ${!isEditMode && spell.prepared && spell.name ? 'cursor-pointer hover:bg-slate-100 transition-colors rounded px-1' : ''}`} onClick={() => { if (!isEditMode && spell.prepared && spell.name) castSpell(level, spell.name); }}>
+                        {level > 0 && <input type="checkbox" checked={spell.prepared} onChange={e => updateSpell(level, spell.id, 'prepared', e.target.checked)} className="rounded-full w-3 h-3 border-gray-400 checked:bg-dnd-blue appearance-none border checked:border-transparent cursor-pointer" disabled={!isEditMode} />}
+                        <input type="text" className={`w-full bg-transparent focus:outline-none text-xs ${!isEditMode && spell.prepared && spell.name ? 'cursor-pointer text-dnd-blue font-bold group-hover/spell:text-dnd-red transition-colors' : ''}`} placeholder={lang === "en" ? "Spell Name..." : "Nome Incantesimo..."} value={spell.name} onChange={e => updateSpell(level, spell.id, 'name', e.target.value)} readOnly={!isEditMode}/>
+                        {!isEditMode && spell.prepared && spell.name && <button className="text-[9px] font-bold text-dnd-blue opacity-50 group-hover/spell:opacity-100 group-hover/spell:text-dnd-red transition-all">{t("cast", lang)}</button>}
+                        {isEditMode && <button onClick={() => removeSpell(level, spell.id)} className="text-red-400 hover:text-red-600 font-bold px-1 opacity-100 lg:opacity-0 lg:group-hover/spell:opacity-100 transition-opacity">✕</button>}
+                      </div>
+                    ))}
+                    {isEditMode && (
+                      <button onClick={() => addSpell(level)} className="text-center text-[10px] uppercase font-bold text-dnd-blue bg-dnd-blue/10 hover:bg-dnd-blue/20 rounded-md py-1 mt-1 transition-colors">
+                        + {lang === "en" ? "Add" : "Aggiungi"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}
@@ -1968,19 +2169,33 @@ export default function Dashboard() {
         <div className="flex flex-col gap-6 max-w-5xl mx-auto">
           {/* Aspetto */}
           <div className={`rounded-xl p-4 shadow-sm border grid grid-cols-3 md:grid-cols-6 gap-4 ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
-             {['Età', 'Altezza', 'Peso', 'Occhi', 'Pelle', 'Capelli'].map(attr => (
-                <div key={attr} className="flex flex-col border-b border-gray-300">
-                  <input type="text" className="font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full text-center" placeholder="-" readOnly={!isEditMode} />
-                  <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{attr}</label>
+             {[
+               { key: "age", label: t("age", lang) },
+               { key: "height", label: t("height", lang) },
+               { key: "weight", label: t("weight", lang) },
+               { key: "eyes", label: t("eyes", lang) },
+               { key: "skin", label: t("skin", lang) },
+               { key: "hair", label: t("hair", lang) }
+             ].map(attr => (
+                <div key={attr.key} className="flex flex-col border-b border-gray-300">
+                  <input 
+                    type="text" 
+                    className="font-bold text-gray-800 text-sm bg-transparent focus:outline-none w-full text-center" 
+                    placeholder="-" 
+                    readOnly={!isEditMode}
+                    value={(journal as any)[attr.key] || ""}
+                    onChange={e => setJournal({ ...journal, [attr.key]: e.target.value })}
+                  />
+                  <label className="text-[10px] text-gray-500 uppercase font-bold text-center">{attr.label}</label>
                 </div>
              ))}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className={`rounded-xl p-4 shadow-sm border flex flex-col min-h-[300px] relative ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
-               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder="Scrivi qui la storia del tuo personaggio..." value={journal.backstory} onChange={e => setJournal({...journal, backstory: e.target.value})} readOnly={!isEditMode}></textarea>
+               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder={t("backstory_placeholder", lang)} value={journal.backstory} onChange={e => setJournal({...journal, backstory: e.target.value})} readOnly={!isEditMode}></textarea>
                <div className="flex justify-between items-center mt-2 border-t border-gray-300 pt-2">
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400">Storia del Personaggio</h3>
+                 <h3 className="text-[10px] uppercase font-bold text-gray-400">{t("backstory_title", lang)}</h3>
                  {isEditMode && (
                    <button onClick={() => toggleDictation('backstory')} className={`p-2 rounded-full transition-colors ${listeningField === 'backstory' ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Dettatura Vocale"><img src="/microfono.png" alt="Mic" className={`w-4 h-4 ${listeningField ? 'opacity-100' : 'opacity-60 grayscale'}`} /></button>
                  )}
@@ -1988,9 +2203,9 @@ export default function Dashboard() {
             </div>
             
             <div className={`rounded-xl p-4 shadow-sm border flex flex-col min-h-[300px] relative ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
-               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder="Alleati, organizzazioni, e relazioni importanti..." value={journal.allies} onChange={e => setJournal({...journal, allies: e.target.value})} readOnly={!isEditMode}></textarea>
+               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder={t("allies_placeholder", lang)} value={journal.allies} onChange={e => setJournal({...journal, allies: e.target.value})} readOnly={!isEditMode}></textarea>
                <div className="flex justify-between items-center mt-2 border-t border-gray-300 pt-2">
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400">Alleati & Organizzazioni</h3>
+                 <h3 className="text-[10px] uppercase font-bold text-gray-400">{t("allies_title", lang)}</h3>
                  {isEditMode && (
                    <button onClick={() => toggleDictation('allies')} className={`p-2 rounded-full transition-colors ${listeningField === 'allies' ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Dettatura Vocale"><img src="/microfono.png" alt="Mic" className={`w-4 h-4 ${listeningField ? 'opacity-100' : 'opacity-60 grayscale'}`} /></button>
                  )}
@@ -1998,9 +2213,9 @@ export default function Dashboard() {
             </div>
             
             <div className={`rounded-xl p-4 shadow-sm border flex flex-col min-h-[250px] relative ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
-               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder="Appunti di sessione..." value={journal.notes} onChange={e => setJournal({...journal, notes: e.target.value})} readOnly={!isEditMode}></textarea>
+               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder={t("journal_notes_placeholder", lang)} value={journal.notes} onChange={e => setJournal({...journal, notes: e.target.value})} readOnly={!isEditMode}></textarea>
                <div className="flex justify-between items-center mt-2 border-t border-gray-300 pt-2">
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400">Appunti / Diario di Viaggio</h3>
+                 <h3 className="text-[10px] uppercase font-bold text-gray-400">{t("notes_title", lang)}</h3>
                  {isEditMode && (
                    <button onClick={() => toggleDictation('notes')} className={`p-2 rounded-full transition-colors ${listeningField === 'notes' ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Dettatura Vocale"><img src="/microfono.png" alt="Mic" className={`w-4 h-4 ${listeningField ? 'opacity-100' : 'opacity-60 grayscale'}`} /></button>
                  )}
@@ -2008,9 +2223,9 @@ export default function Dashboard() {
             </div>
             
             <div className={`rounded-xl p-4 shadow-sm border flex flex-col min-h-[250px] relative ${isEditMode ? 'bg-white border-dnd-blue' : 'bg-white/60 border-dnd-blue/20'}`}>
-               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder="Tesori, gemme, oggetti d'arte e bottino..." value={journal.treasure} onChange={e => setJournal({...journal, treasure: e.target.value})} readOnly={!isEditMode}></textarea>
+               <textarea className="w-full flex-1 bg-transparent resize-none focus:outline-none text-sm leading-relaxed" placeholder={t("treasure_placeholder", lang)} value={journal.treasure} onChange={e => setJournal({...journal, treasure: e.target.value})} readOnly={!isEditMode}></textarea>
                <div className="flex justify-between items-center mt-2 border-t border-gray-300 pt-2">
-                 <h3 className="text-[10px] uppercase font-bold text-gray-400">Tesoro & Bottino</h3>
+                 <h3 className="text-[10px] uppercase font-bold text-gray-400">{t("treasure_title", lang)}</h3>
                  {isEditMode && (
                    <button onClick={() => toggleDictation('treasure')} className={`p-2 rounded-full transition-colors ${listeningField === 'treasure' ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Dettatura Vocale"><img src="/microfono.png" alt="Mic" className={`w-4 h-4 ${listeningField ? 'opacity-100' : 'opacity-60 grayscale'}`} /></button>
                  )}
@@ -2022,7 +2237,30 @@ export default function Dashboard() {
       </motion.div>
       </div>
       
-      <DiceRoller />
+      {/* Banner Pubblicitario Sponsorizzato a tema Fantasy/D&D */}
+      {!isAdFree && (
+        <div className="fixed bottom-0 left-0 right-0 h-16 bg-slate-900/90 backdrop-blur-md border-t border-amber-500/20 z-[1000] flex items-center justify-between px-6 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] animate-in slide-in-from-bottom duration-300">
+          <div className="flex items-center gap-3 overflow-hidden mr-4">
+            <span className="bg-amber-500/10 border border-amber-500/30 text-amber-500 font-bold text-[9px] uppercase tracking-widest px-2 py-0.5 rounded shadow-sm flex-shrink-0 animate-pulse">
+              Ad
+            </span>
+            <p className="text-slate-300 text-xs md:text-sm font-sans font-medium truncate">
+              {t("ad_banner_placeholder", lang)}
+            </p>
+          </div>
+          <button 
+            onClick={() => {
+              setActiveTier("adfree");
+              setShowPurchaseModal(true);
+            }}
+            className="bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-[#0f172a] font-fantasy font-bold text-[10px] md:text-xs px-4 py-2 rounded-xl shadow-lg shadow-amber-600/20 hover:scale-105 active:scale-95 transition-all flex-shrink-0 uppercase tracking-wider border border-amber-400/20 whitespace-nowrap"
+          >
+            {t("remove_ads_title", lang)}
+          </button>
+        </div>
+      )}
+      
+      <DiceRoller isAdFree={isAdFree} />
 
       {isCombatMode && (
         <div className="fixed bottom-28 right-6 z-50 flex flex-col items-end gap-2 group/dmg">
@@ -2177,30 +2415,243 @@ export default function Dashboard() {
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-300">
             <div className="bg-slate-800 text-white p-6 relative">
               <h2 className="text-2xl font-black">
-                {tutorialStep === 0 && "Benvenuto Avventuriero!"}
-                {tutorialStep === 1 && "Sposta e Organizza"}
-                {tutorialStep === 2 && "Magia a portata di dito"}
-                {tutorialStep === 3 && "Mercato e Denaro"}
-                {tutorialStep === 4 && "Combat Tracker"}
+                {t(`tut_title_${tutorialStep}`, lang)}
               </h2>
               <div className="absolute right-4 top-4 text-xs font-bold text-slate-400 bg-slate-700 px-2 py-1 rounded-full">
                 {tutorialStep + 1} / 5
               </div>
             </div>
             <div className="p-6 min-h-[120px] flex items-center text-slate-600 font-medium leading-relaxed text-sm">
-              {tutorialStep === 0 && "Questa è la tua nuova scheda digitale. È completamente modulare e pensata per velocizzare la tua giocata al tavolo. Clicca 'MODIFICA SCHEDA' in alto a destra per iniziare a personalizzarla."}
-              {tutorialStep === 1 && "Quando sei in Modalità Modifica, puoi trascinare ogni riquadro dove preferisci. Vuoi le statistiche a destra? Puoi farlo. E se cancelli un widget, puoi recuperarlo dal menu laterale!"}
-              {tutorialStep === 2 && "Nella scheda Incantesimi puoi cercare un incantesimo per nome e il compendio te lo suggerirà. Quando sei in gioco, clicca il nome dell'incantesimo per scalarlo subito dagli slot! Se non hai più slot, non potrai lanciarlo."}
-              {tutorialStep === 3 && "Nel widget Equipaggiamento troverai il tasto 'Mercato'. Inserisci la spesa o il guadagno e il sistema scalerà e convertirà automaticamente monete di Rame, Argento e Oro per darti il resto ottimizzato."}
-              {tutorialStep === 4 && "Aggiungi i nomi dei tuoi alleati nel widget 'Il Mio Party'. Durante l'azione, clicca il tastone rosso 'COMBATTIMENTO': si aprirà l'Initiative Tracker dove potrai gestire i turni di alleati e nemici con facilità!"}
+              {t(`tut_desc_${tutorialStep}`, lang)}
             </div>
             <div className="bg-slate-50 p-4 flex justify-between items-center border-t border-slate-100">
-              <button onClick={() => { setShowTutorial(false); localStorage.setItem("dnd_tutorial_seen", "true"); }} className="text-[10px] font-bold text-slate-400 hover:text-slate-600 transition-colors uppercase tracking-wider">Salta</button>
+              <button onClick={() => { setShowTutorial(false); localStorage.setItem("dnd_tutorial_seen", "true"); }} className="text-[10px] font-bold text-slate-400 hover:text-slate-600 transition-colors uppercase tracking-wider">{t("tut_skip", lang)}</button>
               {tutorialStep < 4 ? (
-                <button onClick={() => setTutorialStep(s => s + 1)} className="bg-dnd-blue hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm hover:shadow-md transition-all text-sm">AVANTI</button>
+                <button onClick={() => setTutorialStep(s => s + 1)} className="bg-dnd-blue hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm hover:shadow-md transition-all text-sm">{t("tut_next", lang)}</button>
               ) : (
-                <button onClick={() => { setShowTutorial(false); localStorage.setItem("dnd_tutorial_seen", "true"); }} className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-6 rounded-lg shadow-sm hover:shadow-md transition-all text-sm">INIZIA A GIOCARE</button>
+                <button onClick={() => { setShowTutorial(false); localStorage.setItem("dnd_tutorial_seen", "true"); }} className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-6 rounded-lg shadow-sm hover:shadow-md transition-all text-sm">{t("tut_finish", lang)}</button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPurchaseModal && (
+        <div className="fixed inset-0 z-[3000] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-gradient-to-br from-amber-50 to-orange-100 rounded-3xl border-2 border-amber-500/30 shadow-[0_20px_50px_rgba(245,158,11,0.3)] max-w-4xl w-full overflow-hidden animate-in fade-in zoom-in-95 duration-300 relative text-slate-800 my-8">
+            
+            {/* Top decorative header */}
+            <div className="bg-gradient-to-r from-amber-800 to-amber-700 text-amber-100 px-6 py-6 text-center relative border-b border-amber-900/20">
+              <button 
+                onClick={() => { if (!isUnlocking) setShowPurchaseModal(false); }} 
+                className="absolute top-4 right-4 text-amber-200/70 hover:text-amber-100 font-bold bg-amber-900/30 hover:bg-amber-900/50 w-8 h-8 rounded-full flex items-center justify-center transition-colors text-sm"
+              >
+                ✕
+              </button>
+              <div className="mx-auto w-12 h-12 bg-amber-500/10 border-2 border-amber-500 rounded-full flex items-center justify-center mb-2 shadow-inner">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-amber-400 animate-pulse"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </div>
+              <h2 className="text-2xl md:text-3xl font-fantasy font-bold uppercase tracking-wider drop-shadow-md">
+                {t("unlock_sheets_title", lang)}
+              </h2>
+              <p className="text-xs text-amber-200/80 font-medium max-w-lg mx-auto mt-1 leading-relaxed">
+                {t("unlock_sheets_desc", lang)}
+              </p>
+            </div>
+            
+            <div className="p-6 md:p-8 flex flex-col gap-6">
+              
+              {/* Three premium options grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                
+                {/* Tier 1: Extra Character Slot */}
+                <div className="bg-white/80 rounded-2xl p-5 border border-amber-500/10 flex flex-col justify-between shadow-md relative hover:shadow-xl hover:-translate-y-1 transition-all">
+                  <div>
+                    <h3 className="text-lg font-fantasy font-bold text-amber-800 uppercase tracking-wide mb-1">
+                      {lang === "en" ? "+1 Character Slot" : "+1 Slot Scheda"}
+                    </h3>
+                    <p className="text-xs text-slate-500 font-semibold mb-4 leading-relaxed">
+                      {lang === "en" ? "Unlock an additional character sheet slot to create a new hero. Unlocked slot-by-slot." : "Sblocca uno slot aggiuntivo per creare un nuovo eroe. Acquistabile singolarmente ogni volta."}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-2">
+                      <span className="text-amber-500 font-black">✔</span>
+                      <span>{lang === "en" ? "+1 Extra character slot" : "+1 Slot scheda extra"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-2">
+                      <span className="text-amber-500 font-black">✔</span>
+                      <span>{lang === "en" ? "Keep existing ads" : "Mantieni pubblicità attiva"}</span>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-6">
+                    <div className="text-2xl font-fantasy font-black text-slate-800 text-center mb-3">€1.99</div>
+                    <button 
+                      onClick={async () => {
+                        if (isUnlocking) return;
+                        setIsUnlocking(true);
+                        setActiveTier("slots");
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                        
+                        // Increment purchased slots count by 1
+                        const purchased = parseInt(localStorage.getItem("dnd_purchased_slots_count") || "0");
+                        localStorage.setItem("dnd_purchased_slots_count", (purchased + 1).toString());
+                        
+                        if (navigator.vibrate) navigator.vibrate([150, 100, 150]);
+                        setIsUnlocking(false);
+                        setShowPurchaseModal(false);
+                        alert(lang === "en" ? "Additional character slot unlocked successfully!" : "Slot scheda aggiuntivo sbloccato con successo!");
+                        createNewProfile();
+                      }}
+                      disabled={isUnlocking}
+                      className="w-full py-3 bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 text-white font-fantasy font-bold text-xs rounded-xl shadow transition-all uppercase tracking-wider"
+                    >
+                      {isUnlocking && activeTier === "slots" ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                          <span>Elaborazione...</span>
+                        </span>
+                      ) : (
+                        <span>{lang === "en" ? "Unlock Slot" : "Sblocca Slot"}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tier 2: Ad-Free (Rimozione Pubblicità) */}
+                <div className="bg-white/80 rounded-2xl p-5 border border-amber-500/10 flex flex-col justify-between shadow-md relative hover:shadow-xl hover:-translate-y-1 transition-all">
+                  <div>
+                    <h3 className="text-lg font-fantasy font-bold text-amber-800 uppercase tracking-wide mb-1">
+                      {lang === "en" ? "Remove Ads" : "Rimuovi Ads"}
+                    </h3>
+                    <p className="text-xs text-slate-500 font-semibold mb-4 leading-relaxed">
+                      {lang === "en" ? "Remove all advertisements and banners completely. Clean parchment view." : "Rimuovi completamente tutti i banner e pop-up. Vista pergamena pulita."}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-2">
+                      <span className="text-amber-500 font-black">✔</span>
+                      <span>{lang === "en" ? "No banner advertisements" : "Nessun banner pubblicitario"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-2">
+                      <span className="text-amber-500 font-black">✔</span>
+                      <span>{lang === "en" ? "Clean interface layout" : "Interfaccia pulita"}</span>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-6">
+                    <div className="text-2xl font-fantasy font-black text-slate-800 text-center mb-3">€2.99</div>
+                    <button 
+                      onClick={async () => {
+                        if (isUnlocking) return;
+                        setIsUnlocking(true);
+                        setActiveTier("adfree");
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                        localStorage.setItem("dnd_ad_free_unlocked", "true");
+                        setIsAdFree(true);
+                        if (navigator.vibrate) navigator.vibrate([150, 100, 150]);
+                        setIsUnlocking(false);
+                        setShowPurchaseModal(false);
+                        alert(t("ads_removed_success", lang));
+                      }}
+                      disabled={isUnlocking}
+                      className="w-full py-3 bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 text-white font-fantasy font-bold text-xs rounded-xl shadow transition-all uppercase tracking-wider"
+                    >
+                      {isUnlocking && activeTier === "adfree" ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                          <span>Elaborazione...</span>
+                        </span>
+                      ) : (
+                        <span>{t("remove_ads_title", lang)}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tier 3: Ultimate Bundle (🛡️ Pacchetto Supremo) */}
+                <div className="bg-gradient-to-b from-amber-600/10 to-amber-500/20 rounded-2xl p-5 border-2 border-amber-500 flex flex-col justify-between shadow-xl relative hover:shadow-2xl hover:-translate-y-1 transition-all md:scale-105 z-10">
+                  <div className="absolute -top-3.5 left-1/2 transform -translate-x-1/2 bg-amber-500 text-slate-900 font-fantasy font-bold text-[9px] px-3.5 py-1 rounded-full shadow border border-amber-400 tracking-widest uppercase">
+                    {lang === "en" ? "Best Deal - Save 20%" : "Consigliato - Salva 20%"}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-fantasy font-bold text-amber-900 uppercase tracking-wide mb-1 mt-2">
+                      {lang === "en" ? "Ultimate Bundle" : "Pacchetto Supremo"}
+                    </h3>
+                    <p className="text-xs text-slate-600 font-semibold mb-4 leading-relaxed">
+                      {lang === "en" ? "Unlock both packages! Unlimited character sheets AND complete ad removal forever." : "Sblocca entrambi i pacchetti! Schede illimitate E rimozione completa della pubblicità per sempre."}
+                    </p>
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-900 mb-2">
+                      <span className="text-amber-600 font-black">✔</span>
+                      <span>{lang === "en" ? "Unlimited character slots" : "Slot schede illimitati"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-900 mb-2">
+                      <span className="text-amber-600 font-black">✔</span>
+                      <span>{lang === "en" ? "Complete ad removal forever" : "Rimozione ads completa per sempre"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-900 mb-2">
+                      <span className="text-amber-600 font-black">✔</span>
+                      <span>{lang === "en" ? "Priority update support" : "Supporto aggiornamenti prioritario"}</span>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-6">
+                    <div className="text-3xl font-fantasy font-black text-slate-900 text-center mb-3">€3.99</div>
+                    <button 
+                      onClick={async () => {
+                        if (isUnlocking) return;
+                        setIsUnlocking(true);
+                        setActiveTier("ultimate");
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                        localStorage.setItem("dnd_ultimate_pack_unlocked", "true");
+                        localStorage.setItem("dnd_unlocked_multiple_slots", "true");
+                        localStorage.setItem("dnd_ad_free_unlocked", "true");
+                        setIsAdFree(true);
+                        if (navigator.vibrate) navigator.vibrate([150, 100, 150]);
+                        setIsUnlocking(false);
+                        setShowPurchaseModal(false);
+                        alert(t("all_unlocked_success", lang));
+                        createNewProfile();
+                      }}
+                      disabled={isUnlocking}
+                      className="w-full py-4 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 disabled:from-amber-700 disabled:to-amber-800 text-[#0f172a] font-fantasy font-bold text-sm rounded-xl shadow-[0_4px_10px_rgba(245,158,11,0.3)] hover:scale-[1.02] transition-all uppercase tracking-wider border border-amber-400/20"
+                    >
+                      {isUnlocking && activeTier === "ultimate" ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin h-4 w-4 text-[#0f172a]" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                          <span>Elaborazione...</span>
+                        </span>
+                      ) : (
+                        <span>{t("bundle_all_btn", lang)}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Restore Purchases / Cancel */}
+              <div className="flex flex-col md:flex-row gap-3 justify-center items-center mt-2 w-full">
+                <button 
+                  onClick={() => {
+                    localStorage.setItem("dnd_ultimate_pack_unlocked", "true");
+                    localStorage.setItem("dnd_unlocked_multiple_slots", "true");
+                    localStorage.setItem("dnd_ad_free_unlocked", "true");
+                    setIsAdFree(true);
+                    alert(t("restore_success", lang));
+                    setShowPurchaseModal(false);
+                    createNewProfile();
+                  }}
+                  disabled={isUnlocking}
+                  className="px-6 py-2 bg-transparent text-slate-500 hover:text-slate-700 text-xs font-black tracking-widest uppercase transition-colors"
+                >
+                  {t("restore_purchases", lang)}
+                </button>
+              </div>
+
+            </div>
+            
+            {/* Bottom secure payment footer */}
+            <div className="bg-amber-900/5 p-4 flex items-center justify-center gap-2 border-t border-amber-500/10">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-widest">{lang === "en" ? "Secure Checkout via Google Play" : "Pagamento sicuro via Google Play"}</span>
             </div>
           </div>
         </div>
@@ -2225,7 +2676,7 @@ export default function Dashboard() {
             <div className="bg-slate-800 text-white p-5 flex justify-between items-center shadow-md">
               <h2 className="font-bold tracking-widest text-lg flex items-center gap-2">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-                OPZIONI
+                {lang === "en" ? "OPTIONS" : "OPZIONI"}
               </h2>
               <button onClick={() => setIsSidebarOpen(false)} className="bg-slate-700 hover:bg-slate-600 w-8 h-8 rounded-full flex items-center justify-center transition-colors">
                 ✕
@@ -2234,12 +2685,53 @@ export default function Dashboard() {
             
             <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-8">
               
+              {/* Sezione Lingua Globale */}
+              <div className="flex flex-col gap-3">
+                <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase border-b border-slate-300 pb-2">
+                  {lang === "en" ? "Language Preference" : "Lingua Preferita"}
+                </h3>
+                <div className="flex bg-white border border-slate-200 rounded-xl p-1 shadow-sm items-center justify-between w-full h-10 select-none">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-2">EN / IT Toggle</span>
+                  <div className="flex gap-1">
+                    <button 
+                      onClick={() => changeLanguage("en")} 
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${lang === "en" ? "bg-slate-800 text-white shadow" : "text-slate-400 hover:text-slate-700"}`}
+                    >
+                      EN
+                    </button>
+                    <button 
+                      onClick={() => changeLanguage("it")} 
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${lang === "it" ? "bg-slate-800 text-white shadow" : "text-slate-400 hover:text-slate-700"}`}
+                    >
+                      IT
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sezione Emporio Premium */}
+              <div className="flex flex-col gap-3">
+                <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase border-b border-slate-300 pb-2">
+                  {t("premium_store", lang)}
+                </h3>
+                <button 
+                  onClick={() => {
+                    setIsSidebarOpen(false);
+                    setShowPurchaseModal(true);
+                  }}
+                  className="w-full h-11 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-[#0f172a] font-fantasy font-bold text-sm rounded-xl shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 uppercase border border-amber-400/20"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                  {t("premium_store", lang)}
+                </button>
+              </div>
+
               {/* Sezione Le Mie Schede */}
               <div className="flex flex-col gap-4">
                 <div className="flex justify-between items-center border-b border-slate-300 pb-2">
-                  <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase">Le mie schede</h3>
+                  <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase">{lang === "en" ? "My Sheets" : "Le mie schede"}</h3>
                   <button onClick={createNewProfile} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold px-3 py-1.5 rounded-full shadow-sm transition-all flex items-center gap-1">
-                    <span>+</span> NUOVA
+                    <span>+</span> {lang === "en" ? "NEW" : "NUOVA"}
                   </button>
                 </div>
                 
@@ -2252,16 +2744,16 @@ export default function Dashboard() {
                         </div>
                         <div className="flex flex-col">
                           <span className={`font-bold text-sm ${p.id === activeProfileId ? 'text-dnd-blue' : 'text-slate-700'}`}>{p.name}</span>
-                          <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">{p.classLevel || 'Senza Classe'}</span>
+                          <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">{p.classLevel || (lang === "en" ? "No Class" : "Senza Classe")}</span>
                         </div>
                       </div>
                       {p.id !== activeProfileId && (
-                        <button onClick={() => deleteProfile(p.id)} className="w-8 h-8 bg-rose-100 text-rose-600 hover:bg-rose-500 hover:text-white rounded-lg flex items-center justify-center transition-colors shadow-sm ml-2" title="Elimina Scheda">
+                        <button onClick={() => deleteProfile(p.id)} className="w-8 h-8 bg-rose-100 text-rose-600 hover:bg-rose-500 hover:text-white rounded-lg flex items-center justify-center transition-colors shadow-sm ml-2" title={lang === "en" ? "Delete Sheet" : "Elimina Scheda"}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
                         </button>
                       )}
                       {p.id === activeProfileId && (
-                        <div className="w-3 h-3 bg-green-500 rounded-full mr-2 shadow-sm shadow-green-200" title="Scheda Attiva" />
+                        <div className="w-3 h-3 bg-green-500 rounded-full mr-2 shadow-sm shadow-green-200" title={lang === "en" ? "Active Sheet" : "Scheda Attiva"} />
                       )}
                     </div>
                   ))}
@@ -2270,10 +2762,10 @@ export default function Dashboard() {
 
               {/* Sezione Widget Minimizzati */}
               <div className="flex flex-col gap-4">
-                <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase border-b border-slate-300 pb-2">Widget Minimizzati</h3>
+                <h3 className="text-sm font-black text-slate-800 tracking-wider uppercase border-b border-slate-300 pb-2">{lang === "en" ? "Hidden Widgets" : "Widget Minimizzati"}</h3>
                 {(!layout.hidden || layout.hidden.length === 0) ? (
                   <div className="text-center p-6 bg-slate-50 rounded-xl border border-slate-200 border-dashed text-slate-500 text-sm italic">
-                    Tutti i widget sono visibili.
+                    {lang === "en" ? "All widgets are visible." : "Tutti i widget sono visibili."}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -2281,19 +2773,173 @@ export default function Dashboard() {
                       <div key={id} className="flex justify-between items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
                         <span className="text-xs font-bold text-slate-600 uppercase tracking-widest">{id}</span>
                         <button onClick={() => restoreWidget(id)} className="bg-slate-800 hover:bg-dnd-blue text-white text-[10px] font-bold px-3 py-1.5 rounded-full transition-all flex items-center gap-1 shadow-sm">
-                          <span>+</span> RIPRISTINA
+                          <span>+</span> {lang === "en" ? "RESTORE" : "RIPRISTINA"}
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-
             </div>
           </div>
         </>
       )}
+      </div>
+
+      {/* PRINT-ONLY EMBEDDED SHEET FOR PDF EXPORT */}
+      <div className="print-sheet-container hidden print:block text-slate-900 bg-white">
+        {/* PAGE 1: Core Character Info, Stats, Combat Stats, Attacks */}
+        <div className="print-page border-2 border-slate-900 p-6 flex flex-col gap-6">
+          {/* Header Row */}
+          <div className="flex justify-between items-center border-b-2 border-slate-900 pb-4">
+            <div className="flex flex-col">
+              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">DUNGEON TOOLKIT - D&D 5E CHARACTER</span>
+              <h1 className="text-3xl font-serif font-black tracking-wider text-slate-800 uppercase">{charData.nome || "Hero Name"}</h1>
+              <span className="text-sm font-bold text-slate-700 uppercase tracking-widest">{charData.classe || "No Class"}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-4 text-xs font-bold uppercase text-slate-600 bg-slate-50 p-2 border border-slate-200 rounded">
+              <div className="flex flex-col text-center"><span className="text-[8px] text-slate-400">{lang === "en" ? "Race" : "Razza"}</span>{charData.razza || "-"}</div>
+              <div className="flex flex-col text-center"><span className="text-[8px] text-slate-400">Background</span>{charData.background || "-"}</div>
+              <div className="flex flex-col text-center"><span className="text-[8px] text-slate-400">{lang === "en" ? "XP" : "PE"}</span>{xp}</div>
+            </div>
+          </div>
+
+          {/* Stats and Saving Throws / Skills Grid */}
+          <div className="grid grid-cols-3 gap-6">
+            {/* Ability Scores */}
+            <div className="flex flex-col gap-3">
+              <h2 className="text-xs font-bold text-center border-b border-slate-300 pb-1 tracking-wider">ABILITIES</h2>
+              {["FOR", "DES", "COS", "INT", "SAG", "CAR"].map(stat => (
+                <div key={stat} className="flex justify-between items-center border border-slate-300 p-2 rounded bg-slate-50/50">
+                  <span className="font-bold text-sm tracking-wider">{stat}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg font-black">{stats[stat as keyof typeof stats]?.score || "10"}</span>
+                    <span className="text-xs bg-slate-200 px-1.5 py-0.5 rounded font-black border border-slate-300">{stats[stat as keyof typeof stats]?.mod || "+0"}</span>
+                  </div>
+                </div>
+              ))}
+              <div className="border border-slate-300 p-2 rounded bg-slate-50 text-center mt-2">
+                <span className="text-[8px] uppercase font-bold text-slate-400 block">{lang === "en" ? "Passive Wisdom" : "Saggezza Passiva"}</span>
+                <span className="text-xl font-black">{passivePerception}</span>
+              </div>
+            </div>
+
+            {/* Saves and Skills */}
+            <div className="col-span-2 flex flex-col gap-4">
+              <div className="border border-slate-300 p-3 rounded">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Combat Info</h3>
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">ARMOR CLASS</span><span className="text-base font-black">10</span></div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">INITIATIVE</span><span className="text-base font-black">{stats.DES.mod}</span></div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">SPEED</span><span className="text-base font-black">9m</span></div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">MAX HP</span><span className="text-base font-black">{hp.max}</span></div>
+                </div>
+              </div>
+
+              {/* Weapons & Attacks list */}
+              <div className="border border-slate-300 p-4 rounded flex-1">
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b pb-1 mb-2">Weapons & Attacks</h3>
+                <div className="flex flex-col gap-2">
+                  {attacks.map((atk, i) => (
+                    <div key={i} className="flex justify-between items-center text-xs border-b pb-1.5 border-slate-100">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-slate-800">{atk.name || "Weapon"}</span>
+                        {atk.notes && <span className="text-[9px] text-slate-500 italic">{atk.notes}</span>}
+                      </div>
+                      <div className="flex gap-4">
+                        <span><strong className="text-[10px] text-slate-400 uppercase mr-1">Atk:</strong>{atk.bonus || "+0"}</span>
+                        <span><strong className="text-[10px] text-slate-400 uppercase mr-1">Dmg:</strong>{atk.damage || "1d4"}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Spell Slots & Spells (Expanded preview) */}
+          <div className="border border-slate-900 p-4 rounded flex-1">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-slate-800 border-b pb-1 mb-2">Spellcasting & Slots</h3>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              {[1, 2, 3, 4, 5].map(level => {
+                const total = spellSlots[level].base + spellSlots[level].bonus;
+                if (total <= 0) return null;
+                return (
+                  <div key={level} className="border p-2 rounded bg-slate-50/50">
+                    <span className="text-[10px] font-bold block border-b pb-0.5 text-slate-500">Level {level} Slots</span>
+                    <div className="flex justify-between items-center mt-1">
+                      <span className="text-xs text-slate-700">Total: {total}</span>
+                      <span className="text-xs text-slate-700">Used: {spellSlots[level].used}</span>
+                    </div>
+                    <div className="mt-1.5 text-[10px] flex flex-col gap-0.5">
+                      {spells[level].filter(s => s.name.trim() !== "").map((s, idx) => (
+                        <div key={idx} className="truncate">{s.prepared ? "★" : "☆"} {s.name}</div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* PAGE 2: Features, Equipment, Biography, Backstory */}
+        <div className="print-page border-2 border-slate-900 p-6 flex flex-col gap-6 mt-6">
+          <div className="flex justify-between items-center border-b-2 border-slate-900 pb-2">
+            <h2 className="text-xl font-serif font-bold text-slate-800">{charData.nome || "Hero Name"} - BACKGROUND & EQUIPMENT</h2>
+            <span className="text-[10px] uppercase font-bold text-slate-400">Page 2</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-6 flex-1">
+            {/* Left: Features & Traits */}
+            <div className="border border-slate-300 p-4 rounded flex flex-col gap-3">
+              <h3 className="text-xs font-bold uppercase border-b pb-1 tracking-wider text-slate-700">Features & Traits</h3>
+              <div className="flex flex-col gap-2 max-h-[220mm] overflow-hidden">
+                {features.filter(f => f.name.trim() !== "").map((f, i) => (
+                  <div key={i} className="text-xs">
+                    <strong className="text-slate-800 font-bold block">{f.name} (Max: {f.max} | Used: {f.used})</strong>
+                    {f.desc && <p className="text-[10px] text-slate-500 italic mt-0.5">{f.desc}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Equipment, Coins & Backstory */}
+            <div className="flex flex-col gap-4">
+              {/* Money */}
+              <div className="border border-slate-300 p-3 rounded">
+                <h3 className="text-[9px] font-bold uppercase tracking-widest text-slate-400 mb-2">Pouch</h3>
+                <div className="grid grid-cols-5 gap-2 text-center text-xs font-bold">
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">PP</span>{inventory.coins.MP || "0"}</div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">GP</span>{inventory.coins.MO || "0"}</div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">EP</span>{inventory.coins.ME || "0"}</div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">SP</span>{inventory.coins.MA || "0"}</div>
+                  <div className="border p-1 bg-slate-50"><span className="text-[8px] block text-slate-400">CP</span>{inventory.coins.MR || "0"}</div>
+                </div>
+              </div>
+
+              {/* Biography and Details */}
+              <div className="border border-slate-300 p-4 rounded flex-1">
+                <h3 className="text-xs font-bold uppercase border-b pb-1 tracking-wider text-slate-700 mb-2">Backstory & Details</h3>
+                <div className="grid grid-cols-2 gap-2 text-[10px] mb-3">
+                  <div><strong>Age:</strong> {journal.age || "-"}</div>
+                  <div><strong>Height:</strong> {journal.height || "-"}</div>
+                  <div><strong>Weight:</strong> {journal.weight || "-"}</div>
+                  <div><strong>Eyes/Skin:</strong> {journal.eyes || "-"}/{journal.skin || "-"}</div>
+                </div>
+                {journal.backstory && (
+                  <div className="text-xs leading-relaxed text-slate-600">
+                    <strong>Backstory:</strong>
+                    <p className="mt-1 text-[10px] text-slate-500 italic whitespace-pre-wrap">{journal.backstory.slice(0, 800)}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
     </div>
   );
 }
+

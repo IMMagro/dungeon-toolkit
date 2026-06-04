@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
-export default function DiceRoller() {
+export default function DiceRoller({ isAdFree = false }: { isAdFree?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const [result, setResult] = useState<number | null>(null);
   const [diceType, setDiceType] = useState<number | null>(null);
@@ -24,7 +24,7 @@ export default function DiceRoller() {
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-4">
+      <div className={`fixed ${isAdFree ? 'bottom-6' : 'bottom-24 md:bottom-6'} right-6 z-50 flex flex-col items-end gap-4`}>
         <AnimatePresence>
           {isOpen && (
             <motion.div 

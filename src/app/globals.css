@@ -26,3 +26,67 @@ body {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
 }
+
+@media print {
+  /* Hide screen-only interactive UI container */
+  .screen-only {
+    display: none !important;
+  }
+  
+  .no-print,
+  button,
+  .DiceRoller,
+  nav,
+  aside,
+  header,
+  footer,
+  #ad-banner,
+  .fixed,
+  input[type="checkbox"] {
+    display: none !important;
+  }
+
+  /* Reset print body styles */
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: 'Times New Roman', Times, serif !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm;
+    height: 297mm;
+  }
+
+  .print-sheet-container {
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 10mm !important;
+  }
+
+  .print-page {
+    page-break-after: always;
+    page-break-inside: avoid;
+    height: 277mm;
+    position: relative;
+    box-sizing: border-box;
+  }
+
+  .print-page:last-child {
+    page-break-after: avoid;
+  }
+
+  /* Custom styled print border */
+  .print-border {
+    border: 2px solid #1e293b !important;
+    padding: 4px;
+    border-radius: 4px;
+  }
+}
+
+@media screen {
+  .print-sheet-container {
+    display: none !important;
+  }
+}
+

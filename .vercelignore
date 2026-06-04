@@ -1,0 +1,19 @@
+# Ignore native mobile platforms
+android/
+ios/
+
+# Ignore local builds and cache
+.next/
+out/
+build/
+node_modules/
+
+# Ignore compiled binaries
+**/*.apk
+**/*.aab
+*.apk
+*.aab
+
+# Local config files
+.env*.local
+.vercel

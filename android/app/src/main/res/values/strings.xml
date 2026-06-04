@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">D&amp;D MasterCharacter</string>
-    <string name="title_activity_main">D&amp;D MasterCharacter</string>
-    <string name="package_name">com.massi.dndmastercharacter</string>
-    <string name="custom_url_scheme">com.massi.dndmastercharacter</string>
+    <string name="app_name">Dungeon Toolkit</string>
+    <string name="title_activity_main">Dungeon Toolkit</string>
+    <string name="package_name">com.dungeon_toolkit</string>
+    <string name="custom_url_scheme">com.dungeon_toolkit</string>
 </resources>

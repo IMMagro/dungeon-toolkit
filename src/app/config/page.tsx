@@ -3,43 +3,11 @@
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-
-// Traduzioni per il manuale base (le altre classi/razze rimarranno in inglese se aggiunte da homebrew API)
-const translateRace = (name: string) => {
-  const dict: Record<string, string> = {
-    "Dragonborn": "Dragonide",
-    "Dwarf": "Nano",
-    "Elf": "Elfo",
-    "Gnome": "Gnomo",
-    "Half-Elf": "Mezzelfo",
-    "Half-Orc": "Mezzorco",
-    "Halfling": "Halfling",
-    "Human": "Umano",
-    "Tiefling": "Tiefling"
-  };
-  return dict[name] || name;
-};
-
-const translateClass = (name: string) => {
-  const dict: Record<string, string> = {
-    "Barbarian": "Barbaro",
-    "Bard": "Bardo",
-    "Cleric": "Chierico",
-    "Druid": "Druido",
-    "Fighter": "Guerriero",
-    "Monk": "Monaco",
-    "Paladin": "Paladino",
-    "Ranger": "Ranger",
-    "Rogue": "Ladro",
-    "Sorcerer": "Stregone",
-    "Warlock": "Warlock",
-    "Wizard": "Mago"
-  };
-  return dict[name] || name;
-};
+import { t, translateRace, translateClass, Language } from "../../utils/translations";
 
 export default function Config() {
   const router = useRouter();
+  const [lang, setLang] = useState<Language>("en");
   const [formData, setFormData] = useState({
     nome: "",
     cognome: "",
@@ -52,6 +20,14 @@ export default function Config() {
   const [loadingOptions, setLoadingOptions] = useState(true);
 
   useEffect(() => {
+    // Load language preference
+    const savedLang = localStorage.getItem("dnd_language") as Language;
+    if (savedLang) {
+      setLang(savedLang);
+    } else {
+      localStorage.setItem("dnd_language", "en");
+    }
+
     // Caricamento simultaneo di Razze e Classi dalla D&D 5e API ufficiale
     Promise.all([
       fetch("https://www.dnd5eapi.co/api/races").then(res => res.json()),
@@ -68,6 +44,43 @@ export default function Config() {
     });
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let backListener: any = null;
+    
+    const setupBackButton = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        const listener = await App.addListener('backButton', () => {
+          router.push("/");
+        });
+        
+        if (!active) {
+          listener.remove();
+        } else {
+          backListener = listener;
+        }
+      } catch (e) {
+        console.log("Capacitor App plugin not active on web platform.", e);
+      }
+    };
+
+    setupBackButton();
+
+    return () => {
+      active = false;
+      if (backListener) {
+        backListener.remove();
+      }
+    };
+  }, [router]);
+
+
+  const changeLanguage = (newLang: Language) => {
+    setLang(newLang);
+    localStorage.setItem("dnd_language", newLang);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -76,8 +89,8 @@ export default function Config() {
     
     const characterData = {
       nome: formData.nome + (formData.cognome ? " " + formData.cognome : ""),
-      razza: translateRace(razzaNome),
-      classe: translateClass(classeNome)
+      razza: translateRace(razzaNome, lang),
+      classe: translateClass(classeNome, lang)
     };
     
     localStorage.setItem("dnd_character", JSON.stringify(characterData));
@@ -86,14 +99,31 @@ export default function Config() {
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center bg-parchment p-6 relative overflow-hidden">
+      
+      {/* Premium Language Selector Switch */}
+      <div className="absolute top-6 right-6 z-50 flex bg-white/60 backdrop-blur-md rounded-full p-1 border border-dnd-blue/20 shadow-md">
+        <button 
+          onClick={() => changeLanguage("en")} 
+          className={`px-3 py-1 rounded-full text-xs font-bold tracking-wider transition-all ${lang === "en" ? "bg-slate-800 text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+        >
+          EN
+        </button>
+        <button 
+          onClick={() => changeLanguage("it")} 
+          className={`px-3 py-1 rounded-full text-xs font-bold tracking-wider transition-all ${lang === "it" ? "bg-slate-800 text-white shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+        >
+          IT
+        </button>
+      </div>
+
       <motion.div
         initial={{ y: -50, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.8, ease: "easeOut" }}
         className="mb-10 text-center"
       >
-        <h1 className="font-fantasy text-4xl md:text-5xl text-dnd-blue font-bold leading-tight drop-shadow-sm tracking-wide">
-          COSA TI RENDE<br />UN EROE?
+        <h1 className="font-fantasy text-4xl md:text-5xl text-dnd-blue font-bold leading-tight drop-shadow-sm tracking-wide whitespace-pre-line">
+          {t("what_makes_you_hero", lang)}
         </h1>
       </motion.div>
 
@@ -107,7 +137,7 @@ export default function Config() {
         <div className="relative">
           <input 
             type="text" 
-            placeholder="Nome:" 
+            placeholder={t("name", lang)} 
             value={formData.nome}
             onChange={(e) => setFormData({...formData, nome: e.target.value})}
             className="w-full bg-input-bg text-gray-800 placeholder-gray-600 rounded-full px-6 py-3 shadow-inner focus:outline-none focus:ring-2 focus:ring-[#0ea5e9] transition-all font-sans font-medium text-lg"
@@ -117,7 +147,7 @@ export default function Config() {
         <div className="relative">
           <input 
             type="text" 
-            placeholder="Cognome:" 
+            placeholder={t("surname", lang)} 
             value={formData.cognome}
             onChange={(e) => setFormData({...formData, cognome: e.target.value})}
             className="w-full bg-input-bg text-gray-800 placeholder-gray-600 rounded-full px-6 py-3 shadow-inner focus:outline-none focus:ring-2 focus:ring-[#0ea5e9] transition-all font-sans font-medium text-lg"
@@ -130,9 +160,9 @@ export default function Config() {
             className="w-full bg-input-bg text-gray-600 rounded-full px-6 py-3 shadow-inner appearance-none focus:outline-none focus:ring-2 focus:ring-[#0ea5e9] transition-all font-sans font-medium text-lg"
             required
           >
-            <option value="" disabled>{loadingOptions ? "Caricamento razze..." : "Razza:"}</option>
+            <option value="" disabled>{loadingOptions ? t("loading_races", lang) : t("race", lang)}</option>
             {races.map((r) => (
-              <option key={r.index} value={r.index}>{translateRace(r.name)}</option>
+              <option key={r.index} value={r.index}>{translateRace(r.name, lang)}</option>
             ))}
           </select>
           <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-600">
@@ -146,9 +176,9 @@ export default function Config() {
             className="w-full bg-input-bg text-gray-600 rounded-full px-6 py-3 shadow-inner appearance-none focus:outline-none focus:ring-2 focus:ring-[#0ea5e9] transition-all font-sans font-medium text-lg"
             required
           >
-            <option value="" disabled>{loadingOptions ? "Caricamento classi..." : "Classe:"}</option>
+            <option value="" disabled>{loadingOptions ? t("loading_classes", lang) : t("class", lang)}</option>
             {classes.map((c) => (
-              <option key={c.index} value={c.index}>{translateClass(c.name)}</option>
+              <option key={c.index} value={c.index}>{translateClass(c.name, lang)}</option>
             ))}
           </select>
           <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-600">
@@ -162,9 +192,10 @@ export default function Config() {
           type="submit"
           className="mt-6 mx-auto bg-[#0ea5e9] text-[#0f172a] font-fantasy font-bold text-3xl px-16 py-3 rounded-full shadow-[0_8px_15px_rgba(14,165,233,0.5)] hover:shadow-[0_12px_20px_rgba(14,165,233,0.6)] transition-all tracking-wide"
         >
-          PLAY
+          {t("play", lang)}
         </motion.button>
       </motion.form>
     </div>
   );
 }
+
