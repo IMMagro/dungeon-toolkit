@@ -823,6 +823,10 @@ export default function Dashboard() {
 
   const handlePrint = async () => {
     try {
+      if (typeof window !== "undefined" && (window as any).NativePrint && typeof (window as any).NativePrint.print === "function") {
+        (window as any).NativePrint.print();
+        return;
+      }
       const { Capacitor } = await import('@capacitor/core');
       if (Capacitor.isNativePlatform()) {
         const { Printer } = await import('@capgo/capacitor-printer');
@@ -1592,12 +1596,31 @@ export default function Dashboard() {
                        <img src={member.icon || "/elfo.png"} className="w-8 h-8 object-cover rounded-full bg-white border border-slate-300 shadow-sm" />
                        <input type="text" value={member.name} onChange={e => setParty(party.map(p => p.id === member.id ? {...p, name: e.target.value} : p))} className={`flex-1 bg-transparent text-xs font-bold focus:outline-none ${!isEditMode && 'pointer-events-none'}`} placeholder="Nome Compagno" readOnly={!isEditMode} />
                        {isEditMode && (
-                         <select value={member.icon} onChange={e => setParty(party.map(p => p.id === member.id ? {...p, icon: e.target.value} : p))} className="w-16 text-[10px] bg-white border border-slate-300 rounded p-1 outline-none">
-                           <option value="/elfo.png">Elfo</option>
-                           <option value="/barbaro.png">Barb.</option>
-                           <option value="/orco.png">Orco</option>
-                           <option value="/magician.png">Mago</option>
-                         </select>
+                         <select value={member.icon} onChange={e => setParty(party.map(p => p.id === member.id ? {...p, icon: e.target.value} : p))} className="w-24 text-[10px] bg-white border border-slate-300 rounded p-1 outline-none">
+                            <optgroup label="Razze">
+                              <option value="/umano.png">Umano</option>
+                              <option value="/elfo.png">Elfo</option>
+                              <option value="/nano.png">Nano</option>
+                              <option value="/orco.png">Mezzorco</option>
+                              <option value="/dragon.png">Dragonide</option>
+                              <option value="/gnomo.png">Gnomo</option>
+                              <option value="/halfling.png">Halfling</option>
+                              <option value="/tiefling.png">Tiefling</option>
+                            </optgroup>
+                            <optgroup label="Classi">
+                              <option value="/barbaro.png">Barbaro</option>
+                              <option value="/bardo.png">Bardo</option>
+                              <option value="/chierico.png">Chierico</option>
+                              <option value="/druido.png">Druido</option>
+                              <option value="/spada.png">Guerriero</option>
+                              <option value="/monaco.png">Monaco</option>
+                              <option value="/paladino.png">Paladino</option>
+                              <option value="/ranger_icon.png">Ranger</option>
+                              <option value="/ladro.png">Ladro</option>
+                              <option value="/magician.png">Mago</option>
+                              <option value="/warlock_icon.png">Warlock</option>
+                            </optgroup>
+                          </select>
                        )}
                        {isEditMode && <button onClick={() => setParty(party.filter(p => p.id !== member.id))} className="text-red-400 font-bold hover:text-red-600 px-1">✕</button>}
                     </div>
@@ -2263,7 +2286,7 @@ export default function Dashboard() {
       <DiceRoller isAdFree={isAdFree} />
 
       {isCombatMode && (
-        <div className="fixed bottom-28 right-6 z-50 flex flex-col items-end gap-2 group/dmg">
+        <div className={`fixed ${isAdFree ? 'bottom-28' : 'bottom-48'} right-6 z-50 flex flex-col items-end gap-2 group/dmg`}>
           {damageHistory.length > 0 && (
              <div className="bg-white rounded-lg shadow-xl border border-red-200 p-2 text-xs w-48 opacity-0 pointer-events-none group-hover/dmg:opacity-100 group-hover/dmg:pointer-events-auto transition-opacity absolute bottom-[110%] right-0 animate-in slide-in-from-bottom-2">
                 <div className="font-bold text-red-600 mb-1 border-b border-red-100 pb-1">Storico Danni</div>

@@ -24,7 +24,7 @@ export default function DiceRoller({ isAdFree = false }: { isAdFree?: boolean })
 
   return (
     <>
-      <div className={`fixed ${isAdFree ? 'bottom-6' : 'bottom-24 md:bottom-6'} right-6 z-50 flex flex-col items-end gap-4`}>
+      <div className={`fixed ${isAdFree ? 'bottom-6' : 'bottom-24'} right-6 z-50 flex flex-col items-end gap-4`}>
         <AnimatePresence>
           {isOpen && (
             <motion.div 
